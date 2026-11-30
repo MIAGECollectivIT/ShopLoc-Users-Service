@@ -24,6 +24,8 @@ import java.util.List;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.cache.Cache;
+import org.springframework.cache.CacheManager;
 import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.cache.annotation.Cacheable;
 import org.springframework.stereotype.Service;
@@ -42,6 +44,7 @@ public class UserProfileServiceImpl implements UserProfileService {
   private final UserStoreRepository userStoreRepository;
   private final AdminPartnerService adminPartnerService;
   private final UserRoleTransitionService userRoleTransitionService;
+  private final CacheManager cacheManager;
 
   @Override
   @Transactional(readOnly = true)
@@ -212,7 +215,9 @@ public class UserProfileServiceImpl implements UserProfileService {
   public VehicleResponse addCurrentUserVehicle(
       String userIdHeader, String userEmailHeader, VehicleRequest request) {
     User user = UserIdentityResolver.resolveUser(userRepository, userIdHeader);
-    return addVehicle(user.getPublicId(), request);
+    VehicleResponse response = addVehicle(user.getPublicId(), request);
+    evictUserProfileCache(user.getPublicId());
+    return response;
   }
 
   @Override
@@ -220,7 +225,9 @@ public class UserProfileServiceImpl implements UserProfileService {
   public VehicleResponse updateCurrentUserVehicle(
       String userIdHeader, String userEmailHeader, String vehicleId, VehicleRequest request) {
     User user = UserIdentityResolver.resolveUser(userRepository, userIdHeader);
-    return updateVehicle(user.getPublicId(), vehicleId, request);
+    VehicleResponse response = updateVehicle(user.getPublicId(), vehicleId, request);
+    evictUserProfileCache(user.getPublicId());
+    return response;
   }
 
   @Override
@@ -229,6 +236,17 @@ public class UserProfileServiceImpl implements UserProfileService {
       String userIdHeader, String userEmailHeader, String vehicleId) {
     User user = UserIdentityResolver.resolveUser(userRepository, userIdHeader);
     removeVehicle(user.getPublicId(), vehicleId);
+    evictUserProfileCache(user.getPublicId());
+  }
+
+  private void evictUserProfileCache(UUID userId) {
+    if (cacheManager == null || userId == null) {
+      return;
+    }
+    Cache cache = cacheManager.getCache(CACHE_USER_PROFILES);
+    if (cache != null) {
+      cache.evict(userId);
+    }
   }
 
   private int findPlateIndex(List<String> plates, String targetPlate) {

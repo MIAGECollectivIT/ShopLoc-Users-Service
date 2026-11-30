@@ -113,9 +113,7 @@ public class UserProfileController {
   private String resolveAuthId(String headerId, HttpServletRequest servletRequest) {
     if (servletRequest != null) {
       String jwtUserId = (String) servletRequest.getAttribute(JwtAuthInterceptor.ATTR_USER_ID);
-      if (jwtUserId != null && !jwtUserId.isBlank()) {
-        return jwtUserId;
-      }
+      return (jwtUserId != null && !jwtUserId.isBlank()) ? jwtUserId : null;
     }
     return (headerId != null && !headerId.isBlank()) ? headerId : null;
   }
@@ -123,23 +121,16 @@ public class UserProfileController {
   private String resolveAuthEmail(String headerEmail, HttpServletRequest servletRequest) {
     if (servletRequest != null) {
       String jwtEmail = (String) servletRequest.getAttribute(JwtAuthInterceptor.ATTR_USER_EMAIL);
-      if (jwtEmail != null && !jwtEmail.isBlank()) {
-        return jwtEmail;
-      }
+      return (jwtEmail != null && !jwtEmail.isBlank()) ? jwtEmail : null;
     }
     return (headerEmail != null && !headerEmail.isBlank()) ? headerEmail : null;
-  }
-
-  public ResponseEntity<UserResponse> getCurrentUserProfile(
-      String userIdHeader, String userEmailHeader) {
-    return getCurrentUserProfile(userIdHeader, userEmailHeader, null);
   }
 
   @GetMapping("/partners")
   @Operation(
       summary = "List partner merchants",
       description = "Retrieves active registered partners for store linking",
-      security = {})
+      security = @SecurityRequirement(name = OpenApiConfig.SECURITY_SCHEME_NAME))
   @ApiResponses({
     @ApiResponse(
         responseCode = OK_STATUS,
@@ -197,10 +188,6 @@ public class UserProfileController {
     return ResponseEntity.ok(userProfileService.getUserProfile(userId));
   }
 
-  public ResponseEntity<UserResponse> getUserProfile(UUID userId) {
-    return getUserProfile(userId, null);
-  }
-
   private record CallerIdentity(String role, String userId) {
     boolean isPrivileged() {
       return ROLE_ADMIN.equalsIgnoreCase(role) || ROLE_SERVICE.equalsIgnoreCase(role);
@@ -216,7 +203,7 @@ public class UserProfileController {
       throw new UnauthorizedException("Authentication context is required.");
     }
     String role = (String) servletRequest.getAttribute(JwtAuthInterceptor.ATTR_USER_ROLE);
-    String authUserId = resolveAuthId(servletRequest.getHeader(HEADER_USER_ID), servletRequest);
+    String authUserId = resolveAuthId(null, servletRequest);
     CallerIdentity caller = new CallerIdentity(role, authUserId);
     if (caller.isMissing()) {
       throw new UnauthorizedException("Authentication context is required.");
@@ -262,6 +249,10 @@ public class UserProfileController {
     @ApiResponse(
         responseCode = BAD_REQUEST_STATUS,
         description = "Invalid request payload",
+        content = @Content),
+    @ApiResponse(
+        responseCode = FORBIDDEN_STATUS,
+        description = ACCESS_DENIED_MSG,
         content = @Content)
   })
   public ResponseEntity<Void> linkStoreToUser(
@@ -270,7 +261,12 @@ public class UserProfileController {
               description = "Link payload between partner and store",
               required = true)
           @RequestBody
-          UserStoreLinkRequest request) {
+          UserStoreLinkRequest request,
+      HttpServletRequest servletRequest) {
+    if (!extractCallerIdentity(servletRequest).isPrivileged()) {
+      throw new ForbiddenException(
+          "Access denied: only administrators or internal services can link stores to users.");
+    }
     userProfileService.linkStoreToUser(request.userId(), request.storeUid());
     return ResponseEntity.ok().build();
   }
@@ -319,10 +315,6 @@ public class UserProfileController {
     return ResponseEntity.ok(userProfileService.updateUserProfile(userId, request));
   }
 
-  public ResponseEntity<UserResponse> updateUserProfile(UUID userId, UserUpdateRequest request) {
-    return updateUserProfile(userId, request, null);
-  }
-
   @DeleteMapping("/{userId}")
   @Operation(
       summary = "Delete user profile",
@@ -353,10 +345,6 @@ public class UserProfileController {
     checkUserAccess(userId, servletRequest);
     userProfileService.deleteUserProfile(userId);
     return ResponseEntity.noContent().build();
-  }
-
-  public ResponseEntity<Void> deleteUserProfile(UUID userId) {
-    return deleteUserProfile(userId, null);
   }
 
   @GetMapping("/{userId}/vehicles")

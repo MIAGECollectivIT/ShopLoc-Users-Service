@@ -42,8 +42,6 @@ public class JwtAuthInterceptor implements HandlerInterceptor {
           "/v1/auth/revoked-tokens/",
           "/v1/auth/check-revocation",
           "/v1/auth/check-revocation/",
-          "/v1/users/partners",
-          "/v1/users/partners/",
           "/swagger-ui.html",
           "/error");
   private static final String DOCS_PREFIX = "/v3/api-docs";

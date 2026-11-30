@@ -5,8 +5,7 @@ import fr.miage.collectivit.usersservice.dto.AdminAddStoreRequest;
 import fr.miage.collectivit.usersservice.dto.AdminPartnerUpdateRequest;
 import fr.miage.collectivit.usersservice.dto.PartnerDetailResponse;
 import fr.miage.collectivit.usersservice.dto.PartnerResponse;
-import fr.miage.collectivit.usersservice.exception.ForbiddenException;
-import fr.miage.collectivit.usersservice.security.JwtAuthInterceptor;
+import fr.miage.collectivit.usersservice.security.RoleAccessChecker;
 import fr.miage.collectivit.usersservice.service.AdminPartnerService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -44,7 +43,6 @@ import org.springframework.web.bind.annotation.RestController;
 @SuppressWarnings({"PMD.ExcessiveImports", "PMD.AvoidDuplicateLiterals"})
 public class AdminPartnerController {
 
-  private static final String ROLE_ADMIN = "ADMIN";
   private static final String OK_STATUS = "200";
   private static final String CREATED_STATUS = "201";
   private static final String NO_CONTENT_STATUS = "204";
@@ -85,7 +83,7 @@ public class AdminPartnerController {
           @RequestParam(value = "limit", required = false, defaultValue = "20")
           int limit,
       HttpServletRequest request) {
-    checkAdminRole(request);
+    RoleAccessChecker.requireAdmin(request);
     return ResponseEntity.ok(adminPartnerService.getPartners(query, limit));
   }
 
@@ -127,7 +125,7 @@ public class AdminPartnerController {
           @PathVariable("id")
           UUID id,
       HttpServletRequest request) {
-    checkAdminRole(request);
+    RoleAccessChecker.requireAdmin(request);
     return ResponseEntity.ok(adminPartnerService.getPartnerDetails(id));
   }
 
@@ -170,7 +168,7 @@ public class AdminPartnerController {
           UUID id,
       @Valid @RequestBody AdminPartnerUpdateRequest requestBody,
       HttpServletRequest request) {
-    checkAdminRole(request);
+    RoleAccessChecker.requireAdmin(request);
     return ResponseEntity.ok(adminPartnerService.updatePartner(id, requestBody));
   }
 
@@ -210,7 +208,7 @@ public class AdminPartnerController {
           UUID id,
       @Valid @RequestBody AdminAddStoreRequest requestBody,
       HttpServletRequest request) {
-    checkAdminRole(request);
+    RoleAccessChecker.requireAdmin(request);
     adminPartnerService.addStoreToPartner(id, requestBody);
     return ResponseEntity.status(HttpStatus.CREATED).build();
   }
@@ -255,18 +253,8 @@ public class AdminPartnerController {
           @PathVariable("storeUid")
           UUID storeUid,
       HttpServletRequest request) {
-    checkAdminRole(request);
+    RoleAccessChecker.requireAdmin(request);
     adminPartnerService.removeStoreFromPartner(id, storeUid);
     return ResponseEntity.noContent().build();
-  }
-
-  private void checkAdminRole(HttpServletRequest request) {
-    if (request == null) {
-      throw new ForbiddenException("Access restricted to administrators");
-    }
-    String role = (String) request.getAttribute(JwtAuthInterceptor.ATTR_USER_ROLE);
-    if (!ROLE_ADMIN.equalsIgnoreCase(role)) {
-      throw new ForbiddenException("Access restricted to administrators");
-    }
   }
 }
