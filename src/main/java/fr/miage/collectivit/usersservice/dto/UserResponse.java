@@ -14,8 +14,6 @@ import lombok.Builder;
 @Builder
 @Schema(description = "Detailed representation of a ShopLoc user profile")
 public record UserResponse(
-    @Schema(description = "Numeric primary key identifier of the user", example = "1")
-        Long numericId,
     @Schema(
             description = "Public UUID identifier of the user",
             example = "3fa85f64-5717-4562-b3fc-2c963f66afa6")
@@ -44,8 +42,14 @@ public record UserResponse(
     @Schema(description = "Account creation timestamp", example = "2026-11-01T10:15:30Z")
         Instant createdAt,
     @Schema(description = "Profile last update timestamp", example = "2026-11-07T12:00:00Z")
-        Instant updatedAt) {
+        Instant updatedAt,
+    @Schema(description = "Number of stores linked to the user", example = "1")
+        Integer storesCount) {
   public static UserResponse fromEntity(User user) {
+    return fromEntity(user, null);
+  }
+
+  public static UserResponse fromEntity(User user, Integer storesCount) {
     if (user == null) {
       return null;
     }
@@ -61,7 +65,6 @@ public record UserResponse(
     }
 
     return UserResponse.builder()
-        .numericId(user.getId())
         .id(user.getPublicId())
         .email(user.getEmail())
         .role(user.getRole())
@@ -74,6 +77,7 @@ public record UserResponse(
         .licensePlates(licensePlates)
         .createdAt(user.getCreatedAt())
         .updatedAt(user.getUpdatedAt())
+        .storesCount(storesCount)
         .build();
   }
 }

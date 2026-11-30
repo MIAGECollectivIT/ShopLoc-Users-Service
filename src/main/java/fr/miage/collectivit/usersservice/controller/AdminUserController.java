@@ -5,8 +5,7 @@ import fr.miage.collectivit.usersservice.dto.AdminUserUpdateRequest;
 import fr.miage.collectivit.usersservice.dto.PageResponse;
 import fr.miage.collectivit.usersservice.dto.UserResponse;
 import fr.miage.collectivit.usersservice.entity.UserRole;
-import fr.miage.collectivit.usersservice.exception.ForbiddenException;
-import fr.miage.collectivit.usersservice.security.JwtAuthInterceptor;
+import fr.miage.collectivit.usersservice.security.RoleAccessChecker;
 import fr.miage.collectivit.usersservice.service.AdminUserService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
@@ -14,6 +13,7 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import java.time.Instant;
+import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
@@ -35,8 +35,6 @@ import org.springframework.web.bind.annotation.RestController;
 @SuppressWarnings({"PMD.ExcessiveImports", "PMD.AvoidDuplicateLiterals"})
 public class AdminUserController {
 
-  private static final String ROLE_ADMIN = "ADMIN";
-
   private final AdminUserService adminUserService;
 
   @GetMapping
@@ -47,25 +45,27 @@ public class AdminUserController {
       @RequestParam(value = "query", required = false) String query,
       @RequestParam(value = "role", required = false) UserRole role,
       @RequestParam(value = "locked", required = false) Boolean locked,
+      @RequestParam(value = "eligibleForStore", required = false) Boolean eligibleForStore,
       @RequestParam(value = "from", required = false) Instant from,
       @RequestParam(value = "to", required = false) Instant to,
       @RequestParam(value = "page", defaultValue = "0") int page,
       @RequestParam(value = "size", defaultValue = "20") int size,
       HttpServletRequest request) {
-    checkAdminRole(request);
+    RoleAccessChecker.requireAdmin(request);
     Pageable pageable =
         PageRequest.of(
             Math.max(0, page), Math.min(100, Math.max(1, size)), Sort.by("createdAt").descending());
-    return ResponseEntity.ok(adminUserService.getUsers(query, role, locked, from, to, pageable));
+    return ResponseEntity.ok(
+        adminUserService.getUsers(query, role, locked, eligibleForStore, from, to, pageable));
   }
 
   @GetMapping("/{id}")
   @Operation(
-      summary = "Get user details by ID",
+      summary = "Get user details by public UUID",
       security = @SecurityRequirement(name = OpenApiConfig.SECURITY_SCHEME_NAME))
   public ResponseEntity<UserResponse> getUserById(
-      @PathVariable("id") String id, HttpServletRequest request) {
-    checkAdminRole(request);
+      @PathVariable("id") UUID id, HttpServletRequest request) {
+    RoleAccessChecker.requireAdmin(request);
     return ResponseEntity.ok(adminUserService.getUserById(id));
   }
 
@@ -74,10 +74,10 @@ public class AdminUserController {
       summary = "Update user details",
       security = @SecurityRequirement(name = OpenApiConfig.SECURITY_SCHEME_NAME))
   public ResponseEntity<UserResponse> updateUser(
-      @PathVariable("id") String id,
+      @PathVariable("id") UUID id,
       @Valid @RequestBody AdminUserUpdateRequest requestBody,
       HttpServletRequest request) {
-    checkAdminRole(request);
+    RoleAccessChecker.requireAdmin(request);
     return ResponseEntity.ok(adminUserService.updateUser(id, requestBody));
   }
 
@@ -86,18 +86,8 @@ public class AdminUserController {
       summary = "Unlock temporarily locked user account",
       security = @SecurityRequirement(name = OpenApiConfig.SECURITY_SCHEME_NAME))
   public ResponseEntity<UserResponse> unlockUser(
-      @PathVariable("id") String id, HttpServletRequest request) {
-    checkAdminRole(request);
+      @PathVariable("id") UUID id, HttpServletRequest request) {
+    RoleAccessChecker.requireAdmin(request);
     return ResponseEntity.ok(adminUserService.unlockUser(id));
-  }
-
-  private void checkAdminRole(HttpServletRequest request) {
-    if (request == null) {
-      throw new ForbiddenException("Access restricted to administrators");
-    }
-    String role = (String) request.getAttribute(JwtAuthInterceptor.ATTR_USER_ROLE);
-    if (!ROLE_ADMIN.equalsIgnoreCase(role)) {
-      throw new ForbiddenException("Access restricted to administrators");
-    }
   }
 }

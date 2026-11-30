@@ -1,5 +1,6 @@
 package fr.miage.collectivit.usersservice.service.mail;
 
+import fr.miage.collectivit.usersservice.util.DataMaskingUtils;
 import fr.miage.collectivit.usersservice.util.QrCodeService;
 import jakarta.mail.MessagingException;
 import jakarta.mail.internet.MimeMessage;
@@ -11,6 +12,7 @@ import org.springframework.core.io.ByteArrayResource;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.mail.javamail.MimeMessageHelper;
 import org.springframework.stereotype.Service;
+import org.springframework.web.util.HtmlUtils;
 
 @Slf4j
 @Service
@@ -95,10 +97,9 @@ public class PhysicalCardEmailService {
 
     mailSender.send(mimeMessage);
     log.info(
-        "Physical card request email dispatched successfully to {} for citizen {} {} ({})",
+        "Physical card request email dispatched successfully to {} for citizen {} ({})",
         effectiveRecipient,
-        firstName,
-        lastName,
+        DataMaskingUtils.maskLastName(lastName),
         clientCode);
   }
 
@@ -189,7 +190,17 @@ public class PhysicalCardEmailService {
         </body>
         </html>
         """
-        .formatted(pickupLocation, firstName, lastName, userEmail, clientCode, clientCode);
+        .formatted(
+            escapeHtml(pickupLocation),
+            escapeHtml(firstName),
+            escapeHtml(lastName),
+            escapeHtml(userEmail),
+            escapeHtml(clientCode),
+            escapeHtml(clientCode));
+  }
+
+  private String escapeHtml(String value) {
+    return value != null ? HtmlUtils.htmlEscape(value) : "";
   }
 
   private String buildTextContent(

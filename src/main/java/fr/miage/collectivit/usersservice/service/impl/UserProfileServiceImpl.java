@@ -15,131 +15,84 @@ import fr.miage.collectivit.usersservice.exception.VehicleAlreadyExistsException
 import fr.miage.collectivit.usersservice.exception.VehicleNotFoundException;
 import fr.miage.collectivit.usersservice.repository.UserRepository;
 import fr.miage.collectivit.usersservice.repository.UserStoreRepository;
+import fr.miage.collectivit.usersservice.service.AdminPartnerService;
 import fr.miage.collectivit.usersservice.service.UserProfileService;
+import fr.miage.collectivit.usersservice.service.UserRoleTransitionService;
 import fr.miage.collectivit.usersservice.validation.FrenchLicensePlateValidator;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.data.domain.PageRequest;
-import org.springframework.data.domain.Sort;
+import org.springframework.cache.Cache;
+import org.springframework.cache.CacheManager;
+import org.springframework.cache.annotation.CacheEvict;
+import org.springframework.cache.annotation.Cacheable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 @Slf4j
 @Service
 @RequiredArgsConstructor
-@SuppressWarnings("PMD.TooManyMethods")
+@SuppressWarnings({"PMD.TooManyMethods", "PMD.GodClass", "PMD.ExcessiveImports"})
 public class UserProfileServiceImpl implements UserProfileService {
 
-  private static final int DEFAULT_LIMIT = 20;
-  private static final int MAX_LIMIT = 100;
+  private static final String CACHE_USER_PROFILES = "userProfiles";
+  private static final String CACHE_KEY_USER_ID = "#userId";
 
   private final UserRepository userRepository;
   private final UserStoreRepository userStoreRepository;
+  private final AdminPartnerService adminPartnerService;
+  private final UserRoleTransitionService userRoleTransitionService;
+  private final CacheManager cacheManager;
 
   @Override
   @Transactional(readOnly = true)
   public UserResponse getCurrentUserProfile(String userIdHeader, String userEmailHeader) {
-    User user = UserIdentityResolver.resolveUser(userRepository, userIdHeader, userEmailHeader);
+    User user = UserIdentityResolver.resolveUser(userRepository, userIdHeader);
     return UserResponse.fromEntity(user);
   }
 
   @Override
   @Transactional(readOnly = true)
+  @Cacheable(value = CACHE_USER_PROFILES, key = CACHE_KEY_USER_ID)
   public UserResponse getUserProfile(UUID userId) {
     User user = findUserByPublicId(userId);
     return UserResponse.fromEntity(user);
   }
 
   @Override
-  @Transactional(readOnly = true)
-  public UserResponse getUserProfileByIdentifier(String identifier) {
-    User user = UserIdentityResolver.resolveUser(userRepository, identifier, identifier);
-    return UserResponse.fromEntity(user);
-  }
-
-  @Override
   @Transactional
-  public void linkStoreToUser(Long userId, Long storeId) {
-    if (userId == null || storeId == null) {
+  @CacheEvict(value = CACHE_USER_PROFILES, key = CACHE_KEY_USER_ID)
+  public void linkStoreToUser(UUID userId, UUID storeUid) {
+    if (userId == null || storeUid == null) {
       return;
     }
-    if (!userRepository.existsById(userId)) {
-      throw new UserNotFoundException("User not found with id: " + userId);
+    User user = findUserByPublicId(userId);
+    if (user.getRole() == UserRole.CLIENT) {
+      userRoleTransitionService.changeUserRole(user.getId(), UserRole.MERCHANT);
+      log.info("Promoted user publicId={} from CLIENT to MERCHANT on store link", userId);
     }
-    if (userStoreRepository.existsByUserIdAndStoreId(userId, storeId)) {
+    if (userStoreRepository.existsByUserIdAndStoreUid(user.getId(), storeUid)) {
       if (log.isDebugEnabled()) {
-        log.debug("Link already exists for userId={} and storeId={}", userId, storeId);
+        log.debug("Link already exists for userId={} and storeUid={}", userId, storeUid);
       }
       return;
     }
-    UserStore link = UserStore.builder().userId(userId).storeId(storeId).build();
+    UserStore link = UserStore.builder().userId(user.getId()).storeUid(storeUid).build();
     userStoreRepository.save(link);
-    log.info("Link recorded between user id={} and store storeId={}", userId, storeId);
+    log.info("Link recorded between user publicId={} and store storeUid={}", userId, storeUid);
   }
 
   @Override
   @Transactional(readOnly = true)
   public List<PartnerResponse> getPartners(String query, int limit) {
-    int max = clampLimit(limit);
-    String q = query != null ? query.trim() : "";
-
-    List<User> merchants =
-        userRepository.searchByRoleAndQuery(
-            UserRole.MERCHANT, q, PageRequest.of(0, max, Sort.by("id").ascending()));
-
-    if (merchants.isEmpty()) {
-      return List.of();
-    }
-
-    List<Long> merchantIds = merchants.stream().map(User::getId).toList();
-    Map<Long, Integer> storeCounts = fetchStoreCounts(merchantIds);
-
-    return merchants.stream()
-        .map(u -> mapToPartnerResponse(u, storeCounts.getOrDefault(u.getId(), 0)))
-        .toList();
-  }
-
-  private int clampLimit(int limit) {
-    return (limit > 0 && limit <= MAX_LIMIT) ? limit : DEFAULT_LIMIT;
-  }
-
-  private Map<Long, Integer> fetchStoreCounts(List<Long> merchantIds) {
-    Map<Long, Integer> storeCounts = new HashMap<>();
-    for (Object[] row : userStoreRepository.countStoresByUserIds(merchantIds)) {
-      if (row != null
-          && row.length >= 2
-          && row[0] instanceof Number uId
-          && row[1] instanceof Number count) {
-        storeCounts.put(uId.longValue(), count.intValue());
-      }
-    }
-    return storeCounts;
-  }
-
-  private PartnerResponse mapToPartnerResponse(User u, int storeCount) {
-    String fullName = (u.getFirstName() + " " + u.getLastName()).trim();
-    String companyName =
-        (u.getPickupLocation() != null && !u.getPickupLocation().isBlank())
-            ? u.getPickupLocation()
-            : "Boutique " + u.getLastName();
-    return PartnerResponse.builder()
-        .id(u.getId())
-        .publicId(u.getPublicId())
-        .name(fullName)
-        .email(u.getEmail())
-        .companyName(companyName)
-        .role(u.getRole().name())
-        .existingStoresCount(storeCount)
-        .build();
+    return adminPartnerService.getPartners(query, limit);
   }
 
   @Override
   @Transactional
+  @CacheEvict(value = CACHE_USER_PROFILES, key = CACHE_KEY_USER_ID)
   public UserResponse updateUserProfile(UUID userId, UserUpdateRequest request) {
     User user = findUserByPublicId(userId);
     user.setFirstName(request.firstName().trim());
@@ -158,6 +111,7 @@ public class UserProfileServiceImpl implements UserProfileService {
 
   @Override
   @Transactional
+  @CacheEvict(value = CACHE_USER_PROFILES, key = CACHE_KEY_USER_ID)
   public void deleteUserProfile(UUID userId) {
     User user = findUserByPublicId(userId);
     userRepository.delete(user);
@@ -189,6 +143,7 @@ public class UserProfileServiceImpl implements UserProfileService {
 
   @Override
   @Transactional
+  @CacheEvict(value = CACHE_USER_PROFILES, key = CACHE_KEY_USER_ID)
   public VehicleResponse addVehicle(UUID userId, VehicleRequest request) {
     Client client = getClientOrThrow(userId);
     String plate = FrenchLicensePlateValidator.normalize(request.licensePlate());
@@ -208,6 +163,7 @@ public class UserProfileServiceImpl implements UserProfileService {
 
   @Override
   @Transactional
+  @CacheEvict(value = CACHE_USER_PROFILES, key = CACHE_KEY_USER_ID)
   public void removeVehicle(UUID userId, String vehicleId) {
     Client client = getClientOrThrow(userId);
     if (client.getLicensePlates() == null || client.getLicensePlates().isEmpty()) {
@@ -226,6 +182,7 @@ public class UserProfileServiceImpl implements UserProfileService {
 
   @Override
   @Transactional
+  @CacheEvict(value = CACHE_USER_PROFILES, key = CACHE_KEY_USER_ID)
   public VehicleResponse updateVehicle(UUID userId, String vehicleId, VehicleRequest request) {
     Client client = getClientOrThrow(userId);
     if (client.getLicensePlates() == null || client.getLicensePlates().isEmpty()) {
@@ -249,7 +206,7 @@ public class UserProfileServiceImpl implements UserProfileService {
   @Override
   @Transactional(readOnly = true)
   public List<VehicleResponse> getCurrentUserVehicles(String userIdHeader, String userEmailHeader) {
-    User user = UserIdentityResolver.resolveUser(userRepository, userIdHeader, userEmailHeader);
+    User user = UserIdentityResolver.resolveUser(userRepository, userIdHeader);
     return getVehicles(user.getPublicId());
   }
 
@@ -257,24 +214,39 @@ public class UserProfileServiceImpl implements UserProfileService {
   @Transactional
   public VehicleResponse addCurrentUserVehicle(
       String userIdHeader, String userEmailHeader, VehicleRequest request) {
-    User user = UserIdentityResolver.resolveUser(userRepository, userIdHeader, userEmailHeader);
-    return addVehicle(user.getPublicId(), request);
+    User user = UserIdentityResolver.resolveUser(userRepository, userIdHeader);
+    VehicleResponse response = addVehicle(user.getPublicId(), request);
+    evictUserProfileCache(user.getPublicId());
+    return response;
   }
 
   @Override
   @Transactional
   public VehicleResponse updateCurrentUserVehicle(
       String userIdHeader, String userEmailHeader, String vehicleId, VehicleRequest request) {
-    User user = UserIdentityResolver.resolveUser(userRepository, userIdHeader, userEmailHeader);
-    return updateVehicle(user.getPublicId(), vehicleId, request);
+    User user = UserIdentityResolver.resolveUser(userRepository, userIdHeader);
+    VehicleResponse response = updateVehicle(user.getPublicId(), vehicleId, request);
+    evictUserProfileCache(user.getPublicId());
+    return response;
   }
 
   @Override
   @Transactional
   public void removeCurrentUserVehicle(
       String userIdHeader, String userEmailHeader, String vehicleId) {
-    User user = UserIdentityResolver.resolveUser(userRepository, userIdHeader, userEmailHeader);
+    User user = UserIdentityResolver.resolveUser(userRepository, userIdHeader);
     removeVehicle(user.getPublicId(), vehicleId);
+    evictUserProfileCache(user.getPublicId());
+  }
+
+  private void evictUserProfileCache(UUID userId) {
+    if (cacheManager == null || userId == null) {
+      return;
+    }
+    Cache cache = cacheManager.getCache(CACHE_USER_PROFILES);
+    if (cache != null) {
+      cache.evict(userId);
+    }
   }
 
   private int findPlateIndex(List<String> plates, String targetPlate) {

@@ -11,14 +11,17 @@ import fr.miage.collectivit.usersservice.exception.EmailAlreadyExistsException;
 import fr.miage.collectivit.usersservice.exception.UserNotFoundException;
 import fr.miage.collectivit.usersservice.repository.UserRepository;
 import fr.miage.collectivit.usersservice.repository.UserSpecifications;
+import fr.miage.collectivit.usersservice.repository.UserStoreRepository;
 import fr.miage.collectivit.usersservice.service.AdminUserService;
-import fr.miage.collectivit.usersservice.util.ClientCodeGenerator;
-import jakarta.persistence.EntityManager;
+import fr.miage.collectivit.usersservice.service.UserRoleTransitionService;
 import java.time.Instant;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.domain.Specification;
@@ -30,41 +33,68 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class AdminUserServiceImpl implements AdminUserService {
 
-  private static final String PARAM_USER_ID = "userId";
-
   private final UserRepository userRepository;
-  private final EntityManager entityManager;
-  private final ClientCodeGenerator clientCodeGenerator;
+  private final UserStoreRepository userStoreRepository;
+  private final UserRoleTransitionService userRoleTransitionService;
 
   @Override
   @Transactional(readOnly = true)
   public PageResponse<UserResponse> getUsers(
-      String query, UserRole role, Boolean locked, Instant from, Instant to, Pageable pageable) {
-    Specification<User> spec = UserSpecifications.withFilters(query, role, locked, from, to);
+      String query,
+      UserRole role,
+      Boolean locked,
+      Boolean eligibleForStore,
+      Instant from,
+      Instant to,
+      Pageable pageable) {
+    Specification<User> spec =
+        UserSpecifications.withFilters(query, role, locked, eligibleForStore, from, to);
     Page<User> page = userRepository.findAll(spec, pageable);
+    List<User> users = page.getContent();
+    Map<Long, Integer> storeCounts = fetchStoreCounts(users);
     List<UserResponse> responses =
-        page.getContent().stream().map(UserResponse::fromEntity).toList();
+        users.stream()
+            .map(u -> UserResponse.fromEntity(u, storeCounts.getOrDefault(u.getId(), 0)))
+            .toList();
     return PageResponse.of(
         responses, page.getNumber(), page.getSize(), page.getTotalElements(), page.getTotalPages());
   }
 
+  private Map<Long, Integer> fetchStoreCounts(List<User> users) {
+    Map<Long, Integer> counts = new HashMap<>();
+    if (users.isEmpty()) {
+      return counts;
+    }
+    List<Long> userIds = users.stream().map(User::getId).toList();
+    for (Object[] row : userStoreRepository.countStoresByUserIds(userIds)) {
+      if (row != null
+          && row.length >= 2
+          && row[0] instanceof Number uId
+          && row[1] instanceof Number count) {
+        counts.put(uId.longValue(), count.intValue());
+      }
+    }
+    return counts;
+  }
+
   @Override
   @Transactional(readOnly = true)
-  public UserResponse getUserById(String id) {
+  public UserResponse getUserById(UUID id) {
     User user = findUserOrThrow(id);
     return UserResponse.fromEntity(user);
   }
 
   @Override
   @Transactional
-  public UserResponse updateUser(String id, AdminUserUpdateRequest request) {
+  @CacheEvict(value = "userProfiles", key = "#id")
+  public UserResponse updateUser(UUID id, AdminUserUpdateRequest request) {
     User user = findUserOrThrow(id);
     applyProfileUpdates(user, request);
 
     User saved = userRepository.save(user);
 
     if (request.role() != null && request.role() != saved.getRole()) {
-      changeUserRole(saved.getId(), request.role());
+      userRoleTransitionService.changeUserRole(saved.getId(), request.role());
       saved = findUserOrThrow(id);
     }
 
@@ -104,7 +134,8 @@ public class AdminUserServiceImpl implements AdminUserService {
 
   @Override
   @Transactional
-  public UserResponse unlockUser(String id) {
+  @CacheEvict(value = "userProfiles", key = "#id")
+  public UserResponse unlockUser(UUID id) {
     User user = findUserOrThrow(id);
     user.resetLockout();
     User saved = userRepository.save(user);
@@ -114,97 +145,10 @@ public class AdminUserServiceImpl implements AdminUserService {
     return UserResponse.fromEntity(saved);
   }
 
-  private void changeUserRole(Long userId, UserRole newRole) {
-    entityManager
-        .createNativeQuery(
-            "UPDATE users SET role = :role, updated_at = CURRENT_TIMESTAMP WHERE id = :userId")
-        .setParameter("role", newRole.name())
-        .setParameter(PARAM_USER_ID, userId)
-        .executeUpdate();
-
-    switch (newRole) {
-      case MERCHANT -> {
-        entityManager
-            .createNativeQuery(
-                "INSERT INTO merchants (id) VALUES (:userId) ON CONFLICT (id) DO NOTHING")
-            .setParameter(PARAM_USER_ID, userId)
-            .executeUpdate();
-        entityManager
-            .createNativeQuery("DELETE FROM clients WHERE id = :userId")
-            .setParameter(PARAM_USER_ID, userId)
-            .executeUpdate();
-        entityManager
-            .createNativeQuery("DELETE FROM admins WHERE id = :userId")
-            .setParameter(PARAM_USER_ID, userId)
-            .executeUpdate();
-      }
-      case ADMIN -> {
-        entityManager
-            .createNativeQuery(
-                "INSERT INTO admins (id) VALUES (:userId) ON CONFLICT (id) DO NOTHING")
-            .setParameter(PARAM_USER_ID, userId)
-            .executeUpdate();
-        entityManager
-            .createNativeQuery("DELETE FROM clients WHERE id = :userId")
-            .setParameter(PARAM_USER_ID, userId)
-            .executeUpdate();
-        entityManager
-            .createNativeQuery("DELETE FROM merchants WHERE id = :userId")
-            .setParameter(PARAM_USER_ID, userId)
-            .executeUpdate();
-      }
-      case CLIENT -> {
-        String clientCode = generateUniqueClientCode();
-        entityManager
-            .createNativeQuery(
-                "INSERT INTO clients (id, client_code, license_plates) VALUES (:userId, :clientCode, '{}') ON CONFLICT (id) DO NOTHING")
-            .setParameter(PARAM_USER_ID, userId)
-            .setParameter("clientCode", clientCode)
-            .executeUpdate();
-        entityManager
-            .createNativeQuery("DELETE FROM merchants WHERE id = :userId")
-            .setParameter(PARAM_USER_ID, userId)
-            .executeUpdate();
-        entityManager
-            .createNativeQuery("DELETE FROM admins WHERE id = :userId")
-            .setParameter(PARAM_USER_ID, userId)
-            .executeUpdate();
-      }
-    }
-
-    entityManager.flush();
-    entityManager.clear();
-  }
-
-  private String generateUniqueClientCode() {
-    String code;
-    do {
-      code = clientCodeGenerator.generateCode();
-    } while (userRepository.existsByClientCode(code));
-    return code;
-  }
-
-  private User findUserOrThrow(String identifier) {
-    if (identifier == null || identifier.isBlank()) {
+  private User findUserOrThrow(UUID id) {
+    if (id == null) {
       throw new UserNotFoundException("User identifier must not be empty");
     }
-    String trimmed = identifier.trim();
-    try {
-      UUID publicId = UUID.fromString(trimmed);
-      return userRepository
-          .findByPublicId(publicId)
-          .orElseThrow(() -> new UserNotFoundException("User not found with publicId: " + trimmed));
-    } catch (IllegalArgumentException notUuid) {
-      try {
-        Long numericId = Long.parseLong(trimmed);
-        return userRepository
-            .findById(numericId)
-            .orElseThrow(() -> new UserNotFoundException("User not found with ID: " + trimmed));
-      } catch (NumberFormatException notNumeric) {
-        return userRepository
-            .findByEmail(trimmed.toLowerCase(ROOT))
-            .orElseThrow(() -> new UserNotFoundException("User not found with email: " + trimmed));
-      }
-    }
+    return userRepository.findByPublicId(id).orElseThrow(() -> new UserNotFoundException(id));
   }
 }
