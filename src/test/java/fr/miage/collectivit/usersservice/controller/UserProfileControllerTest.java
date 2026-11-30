@@ -82,7 +82,7 @@ class UserProfileControllerTest {
     when(userProfileService.getCurrentUserProfile(userId.toString(), null)).thenReturn(response);
 
     mockMvc
-        .perform(get("/v1/users/me").header("X-User-Id", userId.toString().requestAttr("authenticatedUserId", userId.toString()))
+        .perform(get("/v1/users/me").header("X-User-Id", userId.toString()))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.id").value(userId.toString()))
         .andExpect(jsonPath("$.email").value("client@test.com"))
@@ -107,7 +107,7 @@ class UserProfileControllerTest {
     when(userProfileService.getCurrentUserProfile(userId.toString(), null)).thenReturn(response);
 
     mockMvc
-        .perform(get("/api/v1/users/me").header("X-User-Id", userId.toString().requestAttr("authenticatedUserId", userId.toString()))
+        .perform(get("/api/v1/users/me").header("X-User-Id", userId.toString()))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.id").value(userId.toString()))
         .andExpect(jsonPath("$.email").value("client@test.com"))
@@ -140,7 +140,7 @@ class UserProfileControllerTest {
         .thenReturn(response);
 
     mockMvc
-        .perform(get("/api/v1/users/me").header("X-User-Id", merchantId.toString().requestAttr("authenticatedUserId", merchantId.toString()))
+        .perform(get("/api/v1/users/me").header("X-User-Id", merchantId.toString()))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.id").value(merchantId.toString()))
         .andExpect(jsonPath("$.email").value("merchant@test.com"))
@@ -170,7 +170,7 @@ class UserProfileControllerTest {
     when(userProfileService.getCurrentUserProfile(adminId.toString(), null)).thenReturn(response);
 
     mockMvc
-        .perform(get("/api/v1/users/me").header("X-User-Id", adminId.toString().requestAttr("authenticatedUserId", adminId.toString()))
+        .perform(get("/api/v1/users/me").header("X-User-Id", adminId.toString()))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.id").value(adminId.toString()))
         .andExpect(jsonPath("$.email").value("admin@test.com"))
@@ -249,7 +249,8 @@ class UserProfileControllerTest {
 
     mockMvc
         .perform(
-            post("/v1/users/stores").requestAttr("authenticatedUserRole", "ADMIN")
+            post("/v1/users/stores")
+                .requestAttr("authenticatedUserRole", "ADMIN")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(objectMapper.writeValueAsString(request)))
         .andExpect(status().isOk());
@@ -259,7 +260,8 @@ class UserProfileControllerTest {
   void shouldReturnBadRequestWhenLinkStorePayloadHasNonUuid() throws Exception {
     mockMvc
         .perform(
-            post("/v1/users/stores").requestAttr("authenticatedUserRole", "ADMIN")
+            post("/v1/users/stores")
+                .requestAttr("authenticatedUserRole", "ADMIN")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"userId\":\"123\",\"storeUid\":\"456\"}"))
         .andExpect(status().isBadRequest());
@@ -509,7 +511,7 @@ class UserProfileControllerTest {
     when(userProfileService.getCurrentUserVehicles(userId.toString(), null)).thenReturn(vehicles);
 
     mockMvc
-        .perform(get("/v1/users/me/vehicles").header("X-User-Id", userId.toString().requestAttr("authenticatedUserId", userId.toString()))
+        .perform(get("/v1/users/me/vehicles").header("X-User-Id", userId.toString()))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.length()").value(1))
         .andExpect(jsonPath("$[0].licensePlate").value("AA-123-AA"));
@@ -521,7 +523,7 @@ class UserProfileControllerTest {
     when(userProfileService.getCurrentUserVehicles(userId.toString(), null)).thenReturn(vehicles);
 
     mockMvc
-        .perform(get("/api/v1/users/me/vehicles").header("X-User-Id", userId.toString().requestAttr("authenticatedUserId", userId.toString()))
+        .perform(get("/api/v1/users/me/vehicles").header("X-User-Id", userId.toString()))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$[0].licensePlate").value("AA-123-AA"));
   }
@@ -536,7 +538,7 @@ class UserProfileControllerTest {
     mockMvc
         .perform(
             post("/v1/users/me/vehicles")
-                .header("X-User-Id", userId.toString().requestAttr("authenticatedUserId", userId.toString())
+                .header("X-User-Id", userId.toString())
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(objectMapper.writeValueAsString(request)))
         .andExpect(status().isCreated())
@@ -555,7 +557,7 @@ class UserProfileControllerTest {
     mockMvc
         .perform(
             put("/v1/users/me/vehicles/{vehicleId}", "AA-123-AA")
-                .header("X-User-Id", userId.toString().requestAttr("authenticatedUserId", userId.toString())
+                .header("X-User-Id", userId.toString())
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(objectMapper.writeValueAsString(request)))
         .andExpect(status().isOk())
@@ -571,7 +573,7 @@ class UserProfileControllerTest {
     mockMvc
         .perform(
             delete("/v1/users/me/vehicles/{vehicleId}", "AA-123-AA")
-                .header("X-User-Id", userId.toString().requestAttr("authenticatedUserId", userId.toString()))
+                .header("X-User-Id", userId.toString()))
         .andExpect(status().isNoContent());
   }
 
