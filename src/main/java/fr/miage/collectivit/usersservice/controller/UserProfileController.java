@@ -1,6 +1,8 @@
 package fr.miage.collectivit.usersservice.controller;
 
 import fr.miage.collectivit.usersservice.config.OpenApiConfig;
+import fr.miage.collectivit.usersservice.dto.NotificationPreferencesResponse;
+import fr.miage.collectivit.usersservice.dto.NotificationPreferencesUpdateRequest;
 import fr.miage.collectivit.usersservice.dto.PartnerResponse;
 import fr.miage.collectivit.usersservice.dto.UserResponse;
 import fr.miage.collectivit.usersservice.dto.UserStoreLinkRequest;
@@ -10,6 +12,7 @@ import fr.miage.collectivit.usersservice.dto.VehicleResponse;
 import fr.miage.collectivit.usersservice.exception.ForbiddenException;
 import fr.miage.collectivit.usersservice.exception.UnauthorizedException;
 import fr.miage.collectivit.usersservice.security.JwtAuthInterceptor;
+import fr.miage.collectivit.usersservice.service.StockAlertUnsubscribeTokenService;
 import fr.miage.collectivit.usersservice.service.UserProfileService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -25,11 +28,13 @@ import jakarta.validation.Valid;
 import java.net.URI;
 import java.util.List;
 import java.util.UUID;
-import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
@@ -38,10 +43,10 @@ import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.util.HtmlUtils;
 
 @RestController
 @RequestMapping({"/v1/users", "/api/v1/users"})
-@RequiredArgsConstructor
 @Tag(
     name = "User Profile",
     description = "Operations related to managing user profiles and vehicles")
@@ -68,6 +73,19 @@ public class UserProfileController {
   private static final String ROLE_SERVICE = "SERVICE";
 
   private final UserProfileService userProfileService;
+  private final StockAlertUnsubscribeTokenService unsubscribeTokenService;
+
+  public UserProfileController(UserProfileService userProfileService) {
+    this(userProfileService, null);
+  }
+
+  @Autowired
+  public UserProfileController(
+      UserProfileService userProfileService,
+      StockAlertUnsubscribeTokenService unsubscribeTokenService) {
+    this.userProfileService = userProfileService;
+    this.unsubscribeTokenService = unsubscribeTokenService;
+  }
 
   @GetMapping("/me")
   @Operation(
@@ -739,5 +757,65 @@ public class UserProfileController {
     String authEmail = resolveAuthEmail(userEmailHeader, servletRequest);
     userProfileService.removeCurrentUserVehicle(authUserId, authEmail, vehicleId);
     return ResponseEntity.noContent().build();
+  }
+
+  @GetMapping("/me/notification-preferences")
+  @Operation(
+      summary = "Get current user email notification preferences",
+      security = @SecurityRequirement(name = OpenApiConfig.SECURITY_SCHEME_NAME))
+  public ResponseEntity<NotificationPreferencesResponse> getNotificationPreferences(
+      @RequestHeader(value = HEADER_USER_ID, required = false) String userIdHeader,
+      HttpServletRequest servletRequest) {
+    String authUserId = resolveAuthId(userIdHeader, servletRequest);
+    return ResponseEntity.ok(userProfileService.getNotificationPreferences(authUserId));
+  }
+
+  @PatchMapping("/me/notification-preferences")
+  @Operation(
+      summary = "Update current user email notification preferences",
+      security = @SecurityRequirement(name = OpenApiConfig.SECURITY_SCHEME_NAME))
+  public ResponseEntity<NotificationPreferencesResponse> updateNotificationPreferences(
+      @RequestBody NotificationPreferencesUpdateRequest request,
+      @RequestHeader(value = HEADER_USER_ID, required = false) String userIdHeader,
+      HttpServletRequest servletRequest) {
+    String authUserId = resolveAuthId(userIdHeader, servletRequest);
+    return ResponseEntity.ok(userProfileService.updateNotificationPreferences(authUserId, request));
+  }
+
+  @GetMapping(value = "/stock-alerts/unsubscribe", produces = MediaType.TEXT_HTML_VALUE)
+  @Operation(summary = "Unsubscribe user from stock alert emails via signed link")
+  public ResponseEntity<String> unsubscribeStockAlerts(
+      @RequestParam UUID userId, @RequestParam String token) {
+    if (unsubscribeTokenService == null || !unsubscribeTokenService.isValidToken(userId, token)) {
+      return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+          .contentType(MediaType.parseMediaType("text/html; charset=UTF-8"))
+          .body(
+              buildUnsubscribeHtmlPage(
+                  "Lien invalide", "Ce lien de désabonnement est invalide ou a expiré."));
+    }
+    userProfileService.unsubscribeStockAlerts(userId);
+    return ResponseEntity.ok()
+        .contentType(MediaType.parseMediaType("text/html; charset=UTF-8"))
+        .body(
+            buildUnsubscribeHtmlPage(
+                "Désabonnement confirmé",
+                "Vous ne recevrez plus d'emails d'alerte de stock pour votre compte commerçant."));
+  }
+
+  private static String buildUnsubscribeHtmlPage(String title, String messageHtml) {
+    String escapedTitle = HtmlUtils.htmlEscape(title, "UTF-8");
+    return """
+        <!DOCTYPE html>
+        <html lang="fr">
+        <head><meta charset="UTF-8"><title>%s — ShopLoc</title></head>
+        <body style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;background:#f8fafc;color:#1e293b;padding:40px 16px;margin:0;">
+          <div style="max-width:520px;margin:0 auto;background:#fff;border:1px solid #e2e8f0;border-radius:12px;padding:32px;text-align:center;">
+            <h1 style="margin:0 0 12px;font-size:22px;color:#0f172a;">%s</h1>
+            <p style="margin:0;font-size:15px;line-height:1.6;color:#475569;">%s</p>
+          </div>
+        </body>
+        </html>
+        """
+        .formatted(escapedTitle, escapedTitle, messageHtml);
   }
 }

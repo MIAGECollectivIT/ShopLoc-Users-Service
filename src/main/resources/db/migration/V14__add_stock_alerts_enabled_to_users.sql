@@ -1,0 +1,3 @@
+ALTER TABLE users
+    ADD COLUMN IF NOT EXISTS stock_alerts_enabled BOOLEAN NOT NULL DEFAULT TRUE;
+
