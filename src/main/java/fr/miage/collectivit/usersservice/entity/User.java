@@ -83,6 +83,10 @@ public class User {
   @Column(name = "updated_at", nullable = false)
   private Instant updatedAt;
 
+  @Column(name = "stock_alerts_enabled", nullable = false)
+  @Builder.Default
+  private boolean stockAlertsEnabled = true;
+
   public UserRole getRole() {
     return role != null ? role : CLIENT;
   }
