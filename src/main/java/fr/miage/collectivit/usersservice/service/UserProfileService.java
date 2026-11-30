@@ -9,6 +9,7 @@ import fr.miage.collectivit.usersservice.dto.VehicleResponse;
 import java.util.List;
 import java.util.UUID;
 
+@SuppressWarnings("PMD.TooManyMethods")
 public interface UserProfileService {
 
   UserResponse getCurrentUserProfile(String userIdHeader, String userEmailHeader);
