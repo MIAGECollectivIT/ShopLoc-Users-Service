@@ -134,6 +134,7 @@ public class AdminUserServiceImpl implements AdminUserService {
 
   @Override
   @Transactional
+  @CacheEvict(value = "userProfiles", key = "#id")
   public UserResponse unlockUser(UUID id) {
     User user = findUserOrThrow(id);
     user.resetLockout();

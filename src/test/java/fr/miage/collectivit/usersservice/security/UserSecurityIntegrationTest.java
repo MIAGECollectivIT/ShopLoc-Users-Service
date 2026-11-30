@@ -441,15 +441,15 @@ class UserSecurityIntegrationTest {
   @Test
   @DisplayName("POST /v1/users/stores records link between store and user")
   void shouldAllowStoreLinkEndpointWithToken() throws Exception {
-    Merchant user =
-        Merchant.builder()
-            .firstName("Pierre")
-            .lastName("Partner")
+    Admin admin =
+        Admin.builder()
+            .firstName("Alice")
+            .lastName("Admin")
             .birthDate(LocalDate.of(1982, 11, 14))
-            .email("pierre.partner@example.com")
+            .email("alice.admin.link@example.com")
             .passwordHash(passwordEncoder.encode("SecretPass1!"))
             .build();
-    User savedUser = userRepository.saveAndFlush(user);
+    User savedUser = userRepository.saveAndFlush(admin);
     String token = jwtTokenService.generateToken(savedUser);
 
     UUID storeUid = UUID.randomUUID();

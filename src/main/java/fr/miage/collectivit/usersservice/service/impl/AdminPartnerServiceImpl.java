@@ -70,6 +70,7 @@ public class AdminPartnerServiceImpl implements AdminPartnerService {
 
   @Override
   @Transactional
+  @CacheEvict(value = "userProfiles", key = "#id")
   public PartnerDetailResponse updatePartner(UUID id, AdminPartnerUpdateRequest request) {
     User merchant = resolveMerchant(id);
 

@@ -3,8 +3,8 @@ package fr.miage.collectivit.usersservice.controller;
 import fr.miage.collectivit.usersservice.config.OpenApiConfig;
 import fr.miage.collectivit.usersservice.dto.CitizenCardEmailSettingResponse;
 import fr.miage.collectivit.usersservice.dto.CitizenCardEmailSettingUpdateRequest;
-import fr.miage.collectivit.usersservice.exception.ForbiddenException;
 import fr.miage.collectivit.usersservice.security.JwtAuthInterceptor;
+import fr.miage.collectivit.usersservice.security.RoleAccessChecker;
 import fr.miage.collectivit.usersservice.service.SystemSettingService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
@@ -25,8 +25,6 @@ import org.springframework.web.bind.annotation.RestController;
 @Tag(name = "Admin Settings", description = "Global platform configuration management")
 public class AdminSettingController {
 
-  private static final String ROLE_ADMIN = "ADMIN";
-
   private final SystemSettingService systemSettingService;
 
   @GetMapping("/citizen-card-email")
@@ -35,7 +33,7 @@ public class AdminSettingController {
       security = @SecurityRequirement(name = OpenApiConfig.SECURITY_SCHEME_NAME))
   public ResponseEntity<CitizenCardEmailSettingResponse> getCitizenCardEmailSetting(
       HttpServletRequest request) {
-    checkAdminRole(request);
+    RoleAccessChecker.requireAdmin(request);
     return ResponseEntity.ok(systemSettingService.getCitizenCardEmailSetting());
   }
 
@@ -46,19 +44,9 @@ public class AdminSettingController {
   public ResponseEntity<CitizenCardEmailSettingResponse> updateCitizenCardEmailSetting(
       @Valid @RequestBody CitizenCardEmailSettingUpdateRequest requestBody,
       HttpServletRequest request) {
-    checkAdminRole(request);
+    RoleAccessChecker.requireAdmin(request);
     String adminEmail = (String) request.getAttribute(JwtAuthInterceptor.ATTR_USER_EMAIL);
     return ResponseEntity.ok(
         systemSettingService.updateCitizenCardEmailSetting(requestBody.email(), adminEmail));
-  }
-
-  private void checkAdminRole(HttpServletRequest request) {
-    if (request == null) {
-      throw new ForbiddenException("Access restricted to administrators");
-    }
-    String role = (String) request.getAttribute(JwtAuthInterceptor.ATTR_USER_ROLE);
-    if (!ROLE_ADMIN.equalsIgnoreCase(role)) {
-      throw new ForbiddenException("Access restricted to administrators");
-    }
   }
 }
