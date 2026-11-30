@@ -40,4 +40,3 @@ class StockAlertUnsubscribeTokenServiceTest {
     verify(userProfileService, never()).unsubscribeStockAlerts(UUID.randomUUID());
   }
 }
-
