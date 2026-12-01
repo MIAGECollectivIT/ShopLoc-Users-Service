@@ -141,14 +141,18 @@ public final class DataGenerationRunner {
 
   public static void main(String[] args) throws IOException {
     Path outputDir = args.length > 0 ? Paths.get(args[0]) : Paths.get("data-seed");
+    generateAll(outputDir, ENCODER);
+  }
+
+  static void generateAll(Path outputDir, PasswordEncoder encoder) throws IOException {
     Files.createDirectories(outputDir);
 
     LOGGER.info("Starting ShopLoc data generation...");
 
     AtomicLong idSeq = new AtomicLong(1);
-    List<UserCredentialRecord> admins = generateAdmins(idSeq);
-    List<UserCredentialRecord> merchants = generateMerchants(idSeq);
-    List<UserCredentialRecord> clients = generateClients(idSeq);
+    List<UserCredentialRecord> admins = generateAdmins(idSeq, encoder);
+    List<UserCredentialRecord> merchants = generateMerchants(idSeq, encoder);
+    List<UserCredentialRecord> clients = generateClients(idSeq, encoder);
 
     Path csvPath = outputDir.resolve("credentials.csv");
     SeedSqlWriter.exportCredentialsCsv(csvPath, admins, merchants, clients);
@@ -181,7 +185,8 @@ public final class DataGenerationRunner {
     }
   }
 
-  private static List<UserCredentialRecord> generateAdmins(AtomicLong idSeq) {
+  private static List<UserCredentialRecord> generateAdmins(
+      AtomicLong idSeq, PasswordEncoder encoder) {
     List<UserCredentialRecord> admins = new ArrayList<>();
     String admin1Pwd = "AdminShopLoc2026!SecuriseCnil";
     admins.add(
@@ -191,7 +196,7 @@ public final class DataGenerationRunner {
             ROLE_ADMIN,
             "marius.vasseur@shop-loc.fr",
             admin1Pwd,
-            ENCODER.encode(admin1Pwd),
+            encoder.encode(admin1Pwd),
             "AD82001",
             "Marius",
             "Vasseur",
@@ -206,7 +211,7 @@ public final class DataGenerationRunner {
             ROLE_ADMIN,
             "claire.bernard@shop-loc.fr",
             admin2Pwd,
-            ENCODER.encode(admin2Pwd),
+            encoder.encode(admin2Pwd),
             "AD90002",
             "Claire",
             "Bernard",
@@ -221,7 +226,7 @@ public final class DataGenerationRunner {
             ROLE_ADMIN,
             "collectivitcontact@gmail.com",
             admin3Pwd,
-            ENCODER.encode(admin3Pwd),
+            encoder.encode(admin3Pwd),
             "AD90003",
             "CollectivIT",
             "Contact",
@@ -230,7 +235,8 @@ public final class DataGenerationRunner {
     return admins;
   }
 
-  private static List<UserCredentialRecord> generateMerchants(AtomicLong idSeq) {
+  private static List<UserCredentialRecord> generateMerchants(
+      AtomicLong idSeq, PasswordEncoder encoder) {
     List<UserCredentialRecord> merchants = new ArrayList<>();
     String suzannePwd = "MerchantShopLoc2026!SecuriseCnil";
     merchants.add(
@@ -240,7 +246,7 @@ public final class DataGenerationRunner {
             ROLE_MERCHANT,
             "suzanne.morel@shop-loc.fr",
             suzannePwd,
-            ENCODER.encode(suzannePwd),
+            encoder.encode(suzannePwd),
             "MR47001",
             "Suzanne",
             "Morel",
@@ -255,7 +261,7 @@ public final class DataGenerationRunner {
             ROLE_MERCHANT,
             "deloisonantonin8@gmail.com",
             antoninPwd,
-            ENCODER.encode(antoninPwd),
+            encoder.encode(antoninPwd),
             "MR47002",
             "Antonin",
             "Deloison",
@@ -270,7 +276,7 @@ public final class DataGenerationRunner {
             ROLE_MERCHANT,
             "leodefossez6259@gmail.com",
             leoPwd,
-            ENCODER.encode(leoPwd),
+            encoder.encode(leoPwd),
             "MR47003",
             "Léo",
             "Defossez",
@@ -280,7 +286,7 @@ public final class DataGenerationRunner {
     List<UserCredentialRecord> generated =
         IntStream.rangeClosed(2, 100)
             .parallel()
-            .mapToObj(DataGenerationRunner::createRandomMerchant)
+            .mapToObj(index -> createRandomMerchant(index, encoder))
             .toList();
 
     for (UserCredentialRecord record : generated) {
@@ -289,7 +295,7 @@ public final class DataGenerationRunner {
     return merchants;
   }
 
-  private static UserCredentialRecord createRandomMerchant(int index) {
+  private static UserCredentialRecord createRandomMerchant(int index, PasswordEncoder encoder) {
     String fn = FIRST_NAMES[RANDOM.nextInt(FIRST_NAMES.length)];
     String ln = LAST_NAMES[RANDOM.nextInt(LAST_NAMES.length)];
     String email =
@@ -307,7 +313,7 @@ public final class DataGenerationRunner {
         ROLE_MERCHANT,
         email,
         pwd,
-        ENCODER.encode(pwd),
+        encoder.encode(pwd),
         code,
         fn,
         ln,
@@ -315,7 +321,8 @@ public final class DataGenerationRunner {
         null);
   }
 
-  private static List<UserCredentialRecord> generateClients(AtomicLong idSeq) {
+  private static List<UserCredentialRecord> generateClients(
+      AtomicLong idSeq, PasswordEncoder encoder) {
     List<UserCredentialRecord> clients = new ArrayList<>();
     String pierrePwd = "ClientShopLoc2026!SecuriseCnil";
     clients.add(
@@ -325,7 +332,7 @@ public final class DataGenerationRunner {
             ROLE_CLIENT,
             "pierre.dufour@shop-loc.fr",
             pierrePwd,
-            ENCODER.encode(pierrePwd),
+            encoder.encode(pierrePwd),
             "CL95001",
             "Pierre",
             "Dufour",
@@ -335,7 +342,7 @@ public final class DataGenerationRunner {
     List<UserCredentialRecord> generated =
         IntStream.rangeClosed(2, 500)
             .parallel()
-            .mapToObj(DataGenerationRunner::createRandomClient)
+            .mapToObj(index -> createRandomClient(index, encoder))
             .toList();
 
     for (UserCredentialRecord record : generated) {
@@ -344,7 +351,7 @@ public final class DataGenerationRunner {
     return clients;
   }
 
-  private static UserCredentialRecord createRandomClient(int index) {
+  private static UserCredentialRecord createRandomClient(int index, PasswordEncoder encoder) {
     String fn = FIRST_NAMES[RANDOM.nextInt(FIRST_NAMES.length)];
     String ln = LAST_NAMES[RANDOM.nextInt(LAST_NAMES.length)];
     String email =
@@ -371,7 +378,7 @@ public final class DataGenerationRunner {
         ROLE_CLIENT,
         email,
         pwd,
-        ENCODER.encode(pwd),
+        encoder.encode(pwd),
         code,
         fn,
         ln,
