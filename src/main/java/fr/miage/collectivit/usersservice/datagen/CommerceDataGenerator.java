@@ -2,8 +2,10 @@ package fr.miage.collectivit.usersservice.datagen;
 
 import java.security.SecureRandom;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicLong;
 
@@ -40,8 +42,10 @@ final class CommerceDataGenerator {
       UUID uid,
       long orderId,
       long storeId,
+      UUID storeUid,
       String storeName,
       long productId,
+      UUID productUid,
       String productName,
       double unitPrice,
       int quantity,
@@ -193,10 +197,14 @@ final class CommerceDataGenerator {
       List<GeneratedProduct> products,
       SecureRandom random) {
     List<GeneratedOrder> orders = new ArrayList<>();
+    Map<Long, GeneratedShop> shopsById = new HashMap<>(shops.size());
+    for (GeneratedShop shop : shops) {
+      shopsById.put(shop.id(), shop);
+    }
     AtomicLong itemIdSeq = new AtomicLong(1);
 
     for (int i = 0; i < 1000; i++) {
-      orders.add(createOrder(i, i + 1L, itemIdSeq, clients, shops, products, random));
+      orders.add(createOrder(i, i + 1L, itemIdSeq, clients, shops, shopsById, products, random));
     }
     return orders;
   }
@@ -207,10 +215,11 @@ final class CommerceDataGenerator {
       AtomicLong itemIdSeq,
       List<UserCredentialRecord> clients,
       List<GeneratedShop> shops,
+      Map<Long, GeneratedShop> shopsById,
       List<GeneratedProduct> products,
       SecureRandom random) {
     UserCredentialRecord client = clients.get(random.nextInt(clients.size()));
-    GeneratedShop shop = shops.get(random.nextInt(shops.size()));
+    GeneratedShop fallbackShop = shops.get(random.nextInt(shops.size()));
     String ref = String.format(Locale.ROOT, "ORD-2026-%06d", orderId);
 
     int itemCount = 1 + random.nextInt(3);
@@ -219,10 +228,11 @@ final class CommerceDataGenerator {
 
     for (int k = 0; k < itemCount; k++) {
       GeneratedProduct p = products.get(random.nextInt(products.size()));
+      GeneratedShop itemShop = shopsById.getOrDefault(p.storeId(), fallbackShop);
       int qty = 1 + random.nextInt(2);
       double itemTotal = Math.round(p.price() * qty * 100.0) / 100.0;
       total += itemTotal;
-      items.add(createOrderItem(itemIdSeq.getAndIncrement(), orderId, shop, p, qty, itemTotal));
+      items.add(createOrderItem(itemIdSeq.getAndIncrement(), orderId, itemShop, p, qty, itemTotal));
     }
 
     total = Math.round(total * 100.0) / 100.0;
@@ -253,8 +263,10 @@ final class CommerceDataGenerator {
         UUID.randomUUID(),
         orderId,
         shop.id(),
+        shop.uid(),
         shop.name(),
         product.id(),
+        product.uid(),
         product.name(),
         product.price(),
         qty,

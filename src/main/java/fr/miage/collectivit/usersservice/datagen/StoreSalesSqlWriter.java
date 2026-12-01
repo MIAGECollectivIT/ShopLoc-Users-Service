@@ -140,7 +140,7 @@ final class StoreSalesSqlWriter {
   private static void writeOrderItemsInsert(BufferedWriter w, List<GeneratedOrder> orders)
       throws IOException {
     w.write(
-        "\nINSERT INTO order_items (id, uid, order_id, store_id, store_name, product_id, product_name, unit_price, quantity, total_price) VALUES\n");
+        "\nINSERT INTO order_items (id, uid, order_id, store_id, store_uid, store_name, product_id, product_uid, product_name, unit_price, quantity, total_price) VALUES\n");
     List<GeneratedOrderItem> allItems = new ArrayList<>();
     for (GeneratedOrder o : orders) {
       allItems.addAll(o.items());
@@ -150,13 +150,15 @@ final class StoreSalesSqlWriter {
       w.write(
           String.format(
               Locale.ROOT,
-              "(%d, '%s', %d, %d, '%s', %d, '%s', %.2f, %d, %.2f)%s\n",
+              "(%d, '%s', %d, %d, '%s', '%s', %d, '%s', '%s', %.2f, %d, %.2f)%s\n",
               item.id(),
               item.uid(),
               item.orderId(),
               item.storeId(),
+              item.storeUid(),
               SeedSqlWriter.escapeSql(item.storeName()),
               item.productId(),
+              item.productUid(),
               SeedSqlWriter.escapeSql(item.productName()),
               item.unitPrice(),
               item.quantity(),
