@@ -63,6 +63,9 @@ class DataGenerationPipelineTest {
 
     String salesSql = Files.readString(salesSqlPath, StandardCharsets.UTF_8);
     assertTrue(salesSql.contains("INSERT INTO orders"));
+    assertTrue(
+        salesSql.contains(
+            "INSERT INTO order_items (id, uid, order_id, store_id, store_uid, store_name, product_id, product_uid, product_name, unit_price, quantity, total_price)"));
     assertTrue(salesSql.contains("INSERT INTO wallets"));
     assertTrue(salesSql.contains("setval(pg_get_serial_sequence('wallets', 'id')"));
 
