@@ -105,4 +105,15 @@ public class AdminUserController {
     String actorEmail = (String) request.getAttribute(JwtAuthInterceptor.ATTR_USER_EMAIL);
     return ResponseEntity.ok(adminUserService.revokeUser(id, requestBody, actorEmail));
   }
+
+  @PostMapping("/{id}/restore")
+  @Operation(
+      summary = "Restore a previously revoked user account and record audit log",
+      security = @SecurityRequirement(name = OpenApiConfig.SECURITY_SCHEME_NAME))
+  public ResponseEntity<UserResponse> restoreUser(
+      @PathVariable("id") UUID id, HttpServletRequest request) {
+    RoleAccessChecker.requireAdmin(request);
+    String actorEmail = (String) request.getAttribute(JwtAuthInterceptor.ATTR_USER_EMAIL);
+    return ResponseEntity.ok(adminUserService.restoreUser(id, actorEmail));
+  }
 }

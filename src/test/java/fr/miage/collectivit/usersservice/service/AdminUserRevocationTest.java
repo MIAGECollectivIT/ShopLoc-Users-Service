@@ -115,4 +115,37 @@ class AdminUserRevocationTest {
     assertThatThrownBy(() -> adminUserService.revokeUser(publicId, request, "admin@shop-loc.fr"))
         .isInstanceOf(ForbiddenException.class);
   }
+
+  @Test
+  void shouldRestoreRevokedUserAndWriteAuditLog() {
+    UUID publicId = UUID.randomUUID();
+    User revokedUser =
+        User.builder()
+            .id(12L)
+            .publicId(publicId)
+            .email("suzanne.morel@shop-loc.fr")
+            .passwordHash("hash")
+            .firstName("Suzanne")
+            .lastName("Morel")
+            .birthDate(LocalDate.of(1990, 1, 1))
+            .role(UserRole.MERCHANT)
+            .revokedAt(java.time.Instant.now())
+            .revokedBy("admin@shop-loc.fr")
+            .revocationReason("Fin de partenariat")
+            .build();
+    when(userRepository.findByPublicId(publicId)).thenReturn(Optional.of(revokedUser));
+    when(userRepository.save(any(User.class))).thenAnswer(inv -> inv.getArgument(0));
+
+    UserResponse response = adminUserService.restoreUser(publicId, "admin@shop-loc.fr");
+
+    assertThat(response.isRevoked()).isFalse();
+    assertThat(response.revokedAt()).isNull();
+    assertThat(response.revocationReason()).isNull();
+
+    ArgumentCaptor<AdminAuditLog> auditCaptor = ArgumentCaptor.forClass(AdminAuditLog.class);
+    verify(adminAuditLogRepository).save(auditCaptor.capture());
+    assertThat(auditCaptor.getValue().getAction()).isEqualTo("RESTORE_USER");
+    assertThat(auditCaptor.getValue().getTargetUserId()).isEqualTo(publicId);
+    assertThat(auditCaptor.getValue().getDetails()).isEqualTo("Fin de partenariat");
+  }
 }

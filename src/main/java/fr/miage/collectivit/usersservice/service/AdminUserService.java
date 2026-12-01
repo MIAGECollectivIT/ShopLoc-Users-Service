@@ -27,4 +27,6 @@ public interface AdminUserService {
   UserResponse unlockUser(UUID id);
 
   UserResponse revokeUser(UUID id, AdminRevokeUserRequest request, String actorEmail);
+
+  UserResponse restoreUser(UUID id, String actorEmail);
 }

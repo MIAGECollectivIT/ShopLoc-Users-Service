@@ -35,7 +35,12 @@ import org.springframework.transaction.annotation.Transactional;
 @Slf4j
 @Service
 @RequiredArgsConstructor
-@SuppressWarnings({"PMD.ExcessiveImports", "PMD.GodClass", "PMD.TooManyMethods"})
+@SuppressWarnings({
+  "PMD.ExcessiveImports",
+  "PMD.GodClass",
+  "PMD.TooManyMethods",
+  "PMD.AvoidDuplicateLiterals"
+})
 public class AdminUserServiceImpl implements AdminUserService {
 
   private final UserRepository userRepository;
@@ -186,6 +191,38 @@ public class AdminUserServiceImpl implements AdminUserService {
 
     logRevocation(actor, saved, reason);
     return UserResponse.fromEntity(saved, remainingStores.size());
+  }
+
+  @Override
+  @Transactional
+  @CacheEvict(value = "userProfiles", key = "#id")
+  public UserResponse restoreUser(UUID id, String actorEmail) {
+    User user = findUserOrThrow(id);
+    if (!user.isRevoked()) {
+      throw new IllegalStateException("Ce compte utilisateur n'est pas révoqué.");
+    }
+
+    String actor = resolveActorEmail(actorEmail);
+    String previousReason = user.getRevocationReason();
+    user.setRevokedAt(null);
+    user.setRevokedBy(null);
+    user.setRevocationReason(null);
+    User saved = userRepository.save(user);
+
+    adminAuditLogRepository.save(
+        AdminAuditLog.builder()
+            .action("RESTORE_USER")
+            .targetUserId(saved.getPublicId())
+            .actorEmail(actor)
+            .reason("Annulation de la révocation")
+            .details(previousReason)
+            .build());
+
+    if (log.isInfoEnabled()) {
+      log.info(
+          "Admin {} restored user id={} (publicId={})", actor, saved.getId(), saved.getPublicId());
+    }
+    return UserResponse.fromEntity(saved);
   }
 
   private void logRevocation(String actor, User saved, String reason) {
