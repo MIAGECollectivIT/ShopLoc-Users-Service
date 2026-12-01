@@ -1,0 +1,42 @@
+package fr.miage.collectivit.usersservice.service;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+
+import fr.miage.collectivit.usersservice.controller.UserProfileController;
+import java.util.UUID;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+
+@ExtendWith(MockitoExtension.class)
+class StockAlertUnsubscribeTokenServiceTest {
+
+  @Mock private UserProfileService userProfileService;
+
+  @Test
+  void shouldValidateTokenAndUnsubscribeUser() {
+    StockAlertUnsubscribeTokenService tokenService =
+        new StockAlertUnsubscribeTokenService("shared-secret", "");
+    UserProfileController controller = new UserProfileController(userProfileService, tokenService);
+    UUID userId = UUID.randomUUID();
+    String validToken = tokenService.generateToken(userId);
+
+    assertThat(tokenService.isValidToken(userId, validToken)).isTrue();
+    assertThat(tokenService.isValidToken(UUID.randomUUID(), validToken)).isFalse();
+
+    ResponseEntity<String> okResponse = controller.unsubscribeStockAlerts(userId, validToken);
+    assertThat(okResponse.getStatusCode()).isEqualTo(HttpStatus.OK);
+    assertThat(okResponse.getBody()).contains("Désabonnement confirmé");
+    verify(userProfileService).unsubscribeStockAlerts(userId);
+
+    ResponseEntity<String> badResponse = controller.unsubscribeStockAlerts(userId, "bad-token");
+    assertThat(badResponse.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+    assertThat(badResponse.getBody()).contains("Lien invalide");
+    verify(userProfileService, never()).unsubscribeStockAlerts(UUID.randomUUID());
+  }
+}

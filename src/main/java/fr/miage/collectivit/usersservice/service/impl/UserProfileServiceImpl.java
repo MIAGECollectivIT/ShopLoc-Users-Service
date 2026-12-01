@@ -1,5 +1,7 @@
 package fr.miage.collectivit.usersservice.service.impl;
 
+import fr.miage.collectivit.usersservice.dto.NotificationPreferencesResponse;
+import fr.miage.collectivit.usersservice.dto.NotificationPreferencesUpdateRequest;
 import fr.miage.collectivit.usersservice.dto.PartnerResponse;
 import fr.miage.collectivit.usersservice.dto.UserResponse;
 import fr.miage.collectivit.usersservice.dto.UserUpdateRequest;
@@ -266,5 +268,36 @@ public class UserProfileServiceImpl implements UserProfileService {
     return userRepository
         .findByPublicId(userId)
         .orElseThrow(() -> new UserNotFoundException(userId));
+  }
+
+  @Override
+  @Transactional(readOnly = true)
+  public NotificationPreferencesResponse getNotificationPreferences(String userIdHeader) {
+    User user = UserIdentityResolver.resolveUser(userRepository, userIdHeader);
+    return new NotificationPreferencesResponse(user.isStockAlertsEnabled());
+  }
+
+  @Override
+  @Transactional
+  @CacheEvict(value = CACHE_USER_PROFILES, allEntries = true)
+  public NotificationPreferencesResponse updateNotificationPreferences(
+      String userIdHeader, NotificationPreferencesUpdateRequest request) {
+    User user = UserIdentityResolver.resolveUser(userRepository, userIdHeader);
+    if (request != null && request.stockAlertsEnabled() != null) {
+      user.setStockAlertsEnabled(request.stockAlertsEnabled());
+      userRepository.save(user);
+    }
+    return new NotificationPreferencesResponse(user.isStockAlertsEnabled());
+  }
+
+  @Override
+  @Transactional
+  @CacheEvict(value = CACHE_USER_PROFILES, key = CACHE_KEY_USER_ID)
+  public void unsubscribeStockAlerts(UUID userId) {
+    User user = findUserByPublicId(userId);
+    if (user.isStockAlertsEnabled()) {
+      user.setStockAlertsEnabled(false);
+      userRepository.save(user);
+    }
   }
 }
