@@ -41,6 +41,7 @@ import lombok.experimental.SuperBuilder;
 @AllArgsConstructor
 @SuperBuilder
 @ToString
+@SuppressWarnings("PMD.TooManyFields")
 public class User {
 
   @Id
@@ -87,6 +88,15 @@ public class User {
   @Builder.Default
   private boolean stockAlertsEnabled = true;
 
+  @Column(name = "revoked_at")
+  private Instant revokedAt;
+
+  @Column(name = "revoked_by", length = 255)
+  private String revokedBy;
+
+  @Column(name = "revocation_reason", length = 500)
+  private String revocationReason;
+
   public UserRole getRole() {
     return role != null ? role : CLIENT;
   }
@@ -109,6 +119,10 @@ public class User {
 
   public boolean isLocked() {
     return lockedUntil != null && lockedUntil.isAfter(Instant.now());
+  }
+
+  public boolean isRevoked() {
+    return revokedAt != null;
   }
 
   @SuppressWarnings("PMD.NullAssignment")
