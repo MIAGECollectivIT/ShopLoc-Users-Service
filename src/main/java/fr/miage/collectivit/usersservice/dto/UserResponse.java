@@ -45,7 +45,11 @@ public record UserResponse(
         Instant updatedAt,
     @Schema(description = "Number of stores linked to the user", example = "1") Integer storesCount,
     @Schema(description = "Whether the user receives stock alert emails", example = "true")
-        Boolean stockAlertsEnabled) {
+        Boolean stockAlertsEnabled,
+    @Schema(description = "Whether the account has been revoked by an administrator")
+        Boolean isRevoked,
+    @Schema(description = "Timestamp when the account was revoked") Instant revokedAt,
+    @Schema(description = "Administrative reason for account revocation") String revocationReason) {
   public static UserResponse fromEntity(User user) {
     return fromEntity(user, null);
   }
@@ -80,6 +84,9 @@ public record UserResponse(
         .updatedAt(user.getUpdatedAt())
         .storesCount(storesCount)
         .stockAlertsEnabled(user.isStockAlertsEnabled())
+        .isRevoked(user.isRevoked())
+        .revokedAt(user.getRevokedAt())
+        .revocationReason(user.getRevocationReason())
         .build();
   }
 }

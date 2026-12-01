@@ -1,10 +1,12 @@
 package fr.miage.collectivit.usersservice.controller;
 
 import fr.miage.collectivit.usersservice.config.OpenApiConfig;
+import fr.miage.collectivit.usersservice.dto.AdminRevokeUserRequest;
 import fr.miage.collectivit.usersservice.dto.AdminUserUpdateRequest;
 import fr.miage.collectivit.usersservice.dto.PageResponse;
 import fr.miage.collectivit.usersservice.dto.UserResponse;
 import fr.miage.collectivit.usersservice.entity.UserRole;
+import fr.miage.collectivit.usersservice.security.JwtAuthInterceptor;
 import fr.miage.collectivit.usersservice.security.RoleAccessChecker;
 import fr.miage.collectivit.usersservice.service.AdminUserService;
 import io.swagger.v3.oas.annotations.Operation;
@@ -89,5 +91,18 @@ public class AdminUserController {
       @PathVariable("id") UUID id, HttpServletRequest request) {
     RoleAccessChecker.requireAdmin(request);
     return ResponseEntity.ok(adminUserService.unlockUser(id));
+  }
+
+  @PostMapping("/{id}/revoke")
+  @Operation(
+      summary = "Revoke a user account and record administrative audit log",
+      security = @SecurityRequirement(name = OpenApiConfig.SECURITY_SCHEME_NAME))
+  public ResponseEntity<UserResponse> revokeUser(
+      @PathVariable("id") UUID id,
+      @Valid @RequestBody(required = false) AdminRevokeUserRequest requestBody,
+      HttpServletRequest request) {
+    RoleAccessChecker.requireAdmin(request);
+    String actorEmail = (String) request.getAttribute(JwtAuthInterceptor.ATTR_USER_EMAIL);
+    return ResponseEntity.ok(adminUserService.revokeUser(id, requestBody, actorEmail));
   }
 }

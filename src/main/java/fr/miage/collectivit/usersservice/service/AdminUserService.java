@@ -1,5 +1,6 @@
 package fr.miage.collectivit.usersservice.service;
 
+import fr.miage.collectivit.usersservice.dto.AdminRevokeUserRequest;
 import fr.miage.collectivit.usersservice.dto.AdminUserUpdateRequest;
 import fr.miage.collectivit.usersservice.dto.PageResponse;
 import fr.miage.collectivit.usersservice.dto.UserResponse;
@@ -24,4 +25,6 @@ public interface AdminUserService {
   UserResponse updateUser(UUID id, AdminUserUpdateRequest request);
 
   UserResponse unlockUser(UUID id);
+
+  UserResponse revokeUser(UUID id, AdminRevokeUserRequest request, String actorEmail);
 }
