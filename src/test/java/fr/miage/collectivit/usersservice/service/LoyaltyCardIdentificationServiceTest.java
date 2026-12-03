@@ -47,7 +47,7 @@ class LoyaltyCardIdentificationServiceTest {
             .createdAt(Instant.parse("2026-05-10T14:30:00Z"))
             .build();
 
-    when(clientRepository.findByClientCode(cardNumber)).thenReturn(Optional.of(user));
+    when(clientRepository.findByClientCodeIgnoreCase(cardNumber)).thenReturn(Optional.of(user));
 
     CustomerIdentificationResponse response =
         loyaltyCardIdentificationService.identifyByCardNumber(cardNumber);
@@ -64,11 +64,40 @@ class LoyaltyCardIdentificationServiceTest {
   @DisplayName("Should throw UserNotFoundException when client code is not found in database")
   void shouldThrowWhenCardNumberNotFound() {
     String unknownCard = "UNKNOWN";
-    when(clientRepository.findByClientCode(unknownCard)).thenReturn(Optional.empty());
+    when(clientRepository.findByClientCodeIgnoreCase(unknownCard)).thenReturn(Optional.empty());
 
     assertThatThrownBy(() -> loyaltyCardIdentificationService.identifyByCardNumber(unknownCard))
         .isInstanceOf(UserNotFoundException.class)
         .hasMessageContaining("User not found with loyalty card: UNKNOWN");
+  }
+
+  @Test
+  @DisplayName("Should identify customer case-insensitively when uppercased code is scanned")
+  void shouldIdentifyUserCaseInsensitivelyWhenUppercasedCodeProvided() {
+    String storedCode = "k7P9xQ2";
+    String scannedUpperCode = "K7P9XQ2";
+    Client user =
+        Client.builder()
+            .id(1L)
+            .publicId(UUID.randomUUID())
+            .email("client.dupont@loyalty.com")
+            .passwordHash("$2a$12$fakeHash")
+            .firstName("Luc")
+            .lastName("Garnier")
+            .birthDate(LocalDate.of(1982, 11, 3))
+            .clientCode(storedCode)
+            .pickupLocation("Mairie")
+            .createdAt(Instant.parse("2026-05-10T14:30:00Z"))
+            .build();
+
+    when(clientRepository.findByClientCodeIgnoreCase(scannedUpperCode))
+        .thenReturn(Optional.of(user));
+
+    CustomerIdentificationResponse response =
+        loyaltyCardIdentificationService.identifyByCardNumber(scannedUpperCode);
+
+    assertThat(response.clientCode()).isEqualTo(storedCode);
+    assertThat(response.recognized()).isTrue();
   }
 
   @ParameterizedTest

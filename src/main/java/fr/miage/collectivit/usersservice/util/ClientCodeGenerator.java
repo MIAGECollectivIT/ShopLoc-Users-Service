@@ -8,9 +8,8 @@ public class ClientCodeGenerator {
 
   public static final int CODE_LENGTH = 7;
 
-  // Base62 character pool: digits (0-9), lowercase (a-z), uppercase (A-Z)
-  private static final String ALPHANUMERIC_CHARS =
-      "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ";
+  // Uppercase alphanumeric pool (digits 0-9, uppercase A-Z) matching frontend/sales normalization
+  private static final String ALPHANUMERIC_CHARS = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ";
 
   private final SecureRandom secureRandom = new SecureRandom();
 

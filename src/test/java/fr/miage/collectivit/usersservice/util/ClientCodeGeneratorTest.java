@@ -17,9 +17,9 @@ class ClientCodeGeneratorTest {
   }
 
   @Test
-  void shouldContainOnlyAlphanumericCharacters() {
+  void shouldContainOnlyUppercaseAlphanumericCharacters() {
     String code = generator.generateCode();
-    assertThat(code).matches("^[a-zA-Z0-9]{7}$");
+    assertThat(code).matches("^[A-Z0-9]{7}$");
   }
 
   @Test
