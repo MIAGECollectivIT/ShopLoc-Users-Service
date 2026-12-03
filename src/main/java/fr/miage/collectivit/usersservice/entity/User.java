@@ -97,12 +97,15 @@ public class User {
   @Column(name = "revocation_reason", length = 500)
   private String revocationReason;
 
+  @Column(name = "preserved_client_code", length = 7)
+  private String preservedClientCode;
+
   public UserRole getRole() {
     return role != null ? role : CLIENT;
   }
 
   public String getClientCode() {
-    return null;
+    return preservedClientCode;
   }
 
   public String getPickupLocation() {

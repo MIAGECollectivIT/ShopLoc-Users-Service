@@ -1,6 +1,5 @@
 package fr.miage.collectivit.usersservice.security;
 
-import fr.miage.collectivit.usersservice.entity.Client;
 import fr.miage.collectivit.usersservice.entity.User;
 import fr.miage.collectivit.usersservice.exception.UnauthorizedException;
 import fr.miage.collectivit.usersservice.repository.UserRepository;
@@ -120,8 +119,8 @@ public class JwtTokenService {
             .claim("firstName", user.getFirstName())
             .claim("lastName", user.getLastName());
 
-    if (user instanceof Client client && client.getClientCode() != null) {
-      builder.claim("clientCode", client.getClientCode());
+    if (user.getClientCode() != null) {
+      builder.claim("clientCode", user.getClientCode());
     }
 
     return builder.signWith(rsaPrivateKey, Jwts.SIG.RS256).compact();

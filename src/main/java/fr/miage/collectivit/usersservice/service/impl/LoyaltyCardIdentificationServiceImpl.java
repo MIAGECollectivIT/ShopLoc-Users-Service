@@ -1,9 +1,10 @@
 package fr.miage.collectivit.usersservice.service.impl;
 
 import fr.miage.collectivit.usersservice.dto.CustomerIdentificationResponse;
-import fr.miage.collectivit.usersservice.entity.Client;
+import fr.miage.collectivit.usersservice.entity.User;
 import fr.miage.collectivit.usersservice.exception.UserNotFoundException;
 import fr.miage.collectivit.usersservice.repository.ClientRepository;
+import fr.miage.collectivit.usersservice.repository.UserRepository;
 import fr.miage.collectivit.usersservice.service.LoyaltyCardIdentificationService;
 import fr.miage.collectivit.usersservice.util.DataMaskingUtils;
 import java.time.ZoneOffset;
@@ -20,6 +21,7 @@ public class LoyaltyCardIdentificationServiceImpl implements LoyaltyCardIdentifi
   private static final Pattern CLIENT_CODE_PATTERN = Pattern.compile("^[a-zA-Z0-9]{7}$");
 
   private final ClientRepository clientRepository;
+  private final UserRepository userRepository;
 
   @Override
   @Transactional(readOnly = true)
@@ -30,25 +32,27 @@ public class LoyaltyCardIdentificationServiceImpl implements LoyaltyCardIdentifi
     }
 
     String normalizedCode = cardNumber.trim();
-    Client client =
+    User customer =
         clientRepository
             .findByClientCodeIgnoreCase(normalizedCode)
+            .<User>map(c -> c)
+            .or(() -> userRepository.findByPreservedClientCodeIgnoreCase(normalizedCode))
             .orElseThrow(
                 () ->
                     new UserNotFoundException(
                         "User not found with loyalty card: " + normalizedCode));
 
     Integer memberSinceYear =
-        client.getCreatedAt() != null
-            ? client.getCreatedAt().atZone(ZoneOffset.UTC).getYear()
+        customer.getCreatedAt() != null
+            ? customer.getCreatedAt().atZone(ZoneOffset.UTC).getYear()
             : null;
 
     return CustomerIdentificationResponse.builder()
-        .publicId(client.getPublicId())
-        .clientCode(client.getClientCode())
-        .firstName(client.getFirstName())
-        .lastNameMasked(DataMaskingUtils.maskLastName(client.getLastName()))
-        .emailMasked(DataMaskingUtils.maskEmail(client.getEmail()))
+        .publicId(customer.getPublicId())
+        .clientCode(customer.getClientCode())
+        .firstName(customer.getFirstName())
+        .lastNameMasked(DataMaskingUtils.maskLastName(customer.getLastName()))
+        .emailMasked(DataMaskingUtils.maskEmail(customer.getEmail()))
         .recognized(true)
         .memberSinceYear(memberSinceYear)
         .build();

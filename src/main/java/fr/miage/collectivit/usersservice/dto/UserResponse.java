@@ -58,7 +58,7 @@ public record UserResponse(
     if (user == null) {
       return null;
     }
-    String clientCode = null;
+    String clientCode = user.getClientCode();
     String pickupLocation = null;
     List<String> licensePlates = null;
 
