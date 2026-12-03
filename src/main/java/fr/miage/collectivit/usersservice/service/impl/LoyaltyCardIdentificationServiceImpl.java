@@ -32,7 +32,7 @@ public class LoyaltyCardIdentificationServiceImpl implements LoyaltyCardIdentifi
     String normalizedCode = cardNumber.trim();
     Client client =
         clientRepository
-            .findByClientCode(normalizedCode)
+            .findByClientCodeIgnoreCase(normalizedCode)
             .orElseThrow(
                 () ->
                     new UserNotFoundException(
