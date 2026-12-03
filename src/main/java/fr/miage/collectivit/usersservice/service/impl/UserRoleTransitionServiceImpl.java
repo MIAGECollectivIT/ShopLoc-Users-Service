@@ -5,6 +5,7 @@ import fr.miage.collectivit.usersservice.repository.UserRepository;
 import fr.miage.collectivit.usersservice.service.UserRoleTransitionService;
 import fr.miage.collectivit.usersservice.util.ClientCodeGenerator;
 import jakarta.persistence.EntityManager;
+import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -34,6 +35,7 @@ public class UserRoleTransitionServiceImpl implements UserRoleTransitionService 
 
     switch (newRole) {
       case MERCHANT -> {
+        preserveClientCode(userId);
         if (!existsInTable("merchants", userId)) {
           entityManager
               .createNativeQuery("INSERT INTO merchants (id) VALUES (:userId)")
@@ -44,6 +46,7 @@ public class UserRoleTransitionServiceImpl implements UserRoleTransitionService 
         deleteFromTable("admins", userId);
       }
       case ADMIN -> {
+        preserveClientCode(userId);
         if (!existsInTable("admins", userId)) {
           entityManager
               .createNativeQuery("INSERT INTO admins (id) VALUES (:userId)")
@@ -55,13 +58,14 @@ public class UserRoleTransitionServiceImpl implements UserRoleTransitionService 
       }
       case CLIENT -> {
         if (!existsInTable("clients", userId)) {
-          String clientCode = generateUniqueClientCode();
+          String clientCode = resolveOrGenerateClientCode(userId);
           entityManager
               .createNativeQuery(
                   "INSERT INTO clients (id, client_code, license_plates) VALUES (:userId, :clientCode, '{}')")
               .setParameter(PARAM_USER_ID, userId)
               .setParameter("clientCode", clientCode)
               .executeUpdate();
+          savePreservedClientCode(userId, clientCode);
         }
         deleteFromTable("merchants", userId);
         deleteFromTable("admins", userId);
@@ -86,6 +90,40 @@ public class UserRoleTransitionServiceImpl implements UserRoleTransitionService 
         .createNativeQuery("DELETE FROM " + tableName + " WHERE id = :userId")
         .setParameter(PARAM_USER_ID, userId)
         .executeUpdate();
+  }
+
+  private void preserveClientCode(Long userId) {
+    entityManager
+        .createNativeQuery(
+            "UPDATE users SET preserved_client_code = (SELECT client_code FROM clients WHERE id = :userId) "
+                + "WHERE id = :userId AND EXISTS (SELECT 1 FROM clients WHERE id = :userId)")
+        .setParameter(PARAM_USER_ID, userId)
+        .executeUpdate();
+  }
+
+  private void savePreservedClientCode(Long userId, String clientCode) {
+    entityManager
+        .createNativeQuery(
+            "UPDATE users SET preserved_client_code = :clientCode WHERE id = :userId")
+        .setParameter("clientCode", clientCode)
+        .setParameter(PARAM_USER_ID, userId)
+        .executeUpdate();
+  }
+
+  private String resolveOrGenerateClientCode(Long userId) {
+    List<?> results =
+        entityManager
+            .createNativeQuery("SELECT preserved_client_code FROM users WHERE id = :userId")
+            .setParameter(PARAM_USER_ID, userId)
+            .getResultList();
+
+    if (!results.isEmpty() && results.get(0) instanceof String preserved) {
+      String trimmed = preserved.trim();
+      if (!trimmed.isEmpty() && !userRepository.existsByClientCode(trimmed)) {
+        return trimmed;
+      }
+    }
+    return generateUniqueClientCode();
   }
 
   private String generateUniqueClientCode() {
