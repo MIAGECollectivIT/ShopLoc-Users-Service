@@ -4,6 +4,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.atLeastOnce;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -13,6 +14,7 @@ import fr.miage.collectivit.usersservice.service.impl.UserRoleTransitionServiceI
 import fr.miage.collectivit.usersservice.util.ClientCodeGenerator;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.Query;
+import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -51,11 +53,26 @@ class UserRoleTransitionServiceTest {
   void shouldTransitionUserToClientWithUniqueCode() {
     when(clientCodeGenerator.generateCode()).thenReturn("CL99999");
     when(userRepository.existsByClientCode("CL99999")).thenReturn(false);
+    when(queryMock.getResultList()).thenReturn(List.of());
 
     userRoleTransitionService.changeUserRole(2L, UserRole.CLIENT);
 
     verify(queryMock).setParameter("role", "CLIENT");
-    verify(queryMock).setParameter(eq("clientCode"), eq("CL99999"));
+    verify(queryMock, atLeastOnce()).setParameter(eq("clientCode"), eq("CL99999"));
+    verify(entityManager).flush();
+    verify(entityManager).clear();
+  }
+
+  @Test
+  void shouldReusePreservedClientCodeWhenTransitioningBackToClient() {
+    when(queryMock.getResultList()).thenReturn(List.of("OLD1234"));
+    when(userRepository.existsByClientCode("OLD1234")).thenReturn(false);
+
+    userRoleTransitionService.changeUserRole(3L, UserRole.CLIENT);
+
+    verify(clientCodeGenerator, never()).generateCode();
+    verify(queryMock).setParameter("role", "CLIENT");
+    verify(queryMock, atLeastOnce()).setParameter(eq("clientCode"), eq("OLD1234"));
     verify(entityManager).flush();
     verify(entityManager).clear();
   }
