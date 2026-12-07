@@ -27,8 +27,10 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import java.net.URI;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -43,7 +45,6 @@ import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
-import org.springframework.web.util.HtmlUtils;
 
 @RestController
 @RequestMapping({"/v1/users", "/api/v1/users"})
@@ -770,40 +771,32 @@ public class UserProfileController {
     return ResponseEntity.ok(userProfileService.updateNotificationPreferences(authUserId, request));
   }
 
-  @GetMapping(value = "/stock-alerts/unsubscribe", produces = MediaType.TEXT_HTML_VALUE)
-  @Operation(summary = "Unsubscribe user from stock alert emails via signed link")
-  public ResponseEntity<String> unsubscribeStockAlerts(
-      @RequestParam UUID userId, @RequestParam String token) {
+  @PostMapping(
+      value = "/{userId}/stock-alerts/unsubscribe",
+      produces = MediaType.APPLICATION_JSON_VALUE)
+  @Operation(summary = "Unsubscribe user from stock alert emails via signed Bearer token")
+  public ResponseEntity<Map<String, String>> unsubscribeStockAlerts(
+      @PathVariable UUID userId,
+      @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authHeader) {
+    String token =
+        authHeader != null && authHeader.startsWith("Bearer ")
+            ? authHeader.substring("Bearer ".length()).trim()
+            : "";
     if (unsubscribeTokenService == null || !unsubscribeTokenService.isValidToken(userId, token)) {
       return ResponseEntity.status(HttpStatus.BAD_REQUEST)
-          .contentType(MediaType.parseMediaType("text/html; charset=UTF-8"))
           .body(
-              buildUnsubscribeHtmlPage(
-                  "Lien invalide", "Ce lien de désabonnement est invalide ou a expiré."));
+              Map.of(
+                  "status",
+                  "invalid",
+                  "message",
+                  "Ce lien de désabonnement est invalide ou a expiré."));
     }
     userProfileService.unsubscribeStockAlerts(userId);
-    return ResponseEntity.ok()
-        .contentType(MediaType.parseMediaType("text/html; charset=UTF-8"))
-        .body(
-            buildUnsubscribeHtmlPage(
-                "Désabonnement confirmé",
-                "Vous ne recevrez plus d'emails d'alerte de stock pour votre compte commerçant."));
-  }
-
-  private static String buildUnsubscribeHtmlPage(String title, String messageHtml) {
-    String escapedTitle = HtmlUtils.htmlEscape(title, "UTF-8");
-    return """
-        <!DOCTYPE html>
-        <html lang="fr">
-        <head><meta charset="UTF-8"><title>%s — ShopLoc</title></head>
-        <body style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;background:#f8fafc;color:#1e293b;padding:40px 16px;margin:0;">
-          <div style="max-width:520px;margin:0 auto;background:#fff;border:1px solid #e2e8f0;border-radius:12px;padding:32px;text-align:center;">
-            <h1 style="margin:0 0 12px;font-size:22px;color:#0f172a;">%s</h1>
-            <p style="margin:0;font-size:15px;line-height:1.6;color:#475569;">%s</p>
-          </div>
-        </body>
-        </html>
-        """
-        .formatted(escapedTitle, escapedTitle, messageHtml);
+    return ResponseEntity.ok(
+        Map.of(
+            "status",
+            "unsubscribed",
+            "message",
+            "Vous ne recevrez plus d'emails d'alerte de stock pour votre compte commerçant."));
   }
 }

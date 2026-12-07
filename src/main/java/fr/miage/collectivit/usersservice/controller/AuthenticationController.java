@@ -34,7 +34,6 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
@@ -195,7 +194,7 @@ public class AuthenticationController {
     return ResponseEntity.ok(tokenRevocationService.getActiveRevokedJtis());
   }
 
-  @GetMapping("/auth/check-revocation")
+  @GetMapping("/auth/tokens/{jti}/revocation")
   @Operation(
       summary = "Check if a token JTI is revoked",
       description = "Queries the revocation state of a specific token JTI",
@@ -218,7 +217,7 @@ public class AuthenticationController {
               description = "Unique JWT Token identifier (JTI)",
               example = "a1b2c3d4-e5f6-7890-abcd-ef1234567890",
               required = true)
-          @RequestParam("jti")
+          @PathVariable("jti")
           String jti) {
     boolean revoked = tokenRevocationService.isRevoked(jti);
     return ResponseEntity.ok(Map.of("jti", jti, "revoked", revoked));
