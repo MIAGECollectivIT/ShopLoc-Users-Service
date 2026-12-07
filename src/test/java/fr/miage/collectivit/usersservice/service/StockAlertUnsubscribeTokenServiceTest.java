@@ -42,4 +42,15 @@ class StockAlertUnsubscribeTokenServiceTest {
     assertThat(badResponse.getBody()).containsEntry("status", "invalid");
     verify(userProfileService, never()).unsubscribeStockAlerts(UUID.randomUUID());
   }
+
+  @Test
+  void shouldNotDeriveDeterministicKeyFromPublicKeyWhenSecretIsBlank() {
+    String publicKey = "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAtest";
+    StockAlertUnsubscribeTokenService first = new StockAlertUnsubscribeTokenService("", publicKey);
+    StockAlertUnsubscribeTokenService second = new StockAlertUnsubscribeTokenService("", publicKey);
+    UUID userId = UUID.randomUUID();
+
+    String token = first.generateToken(userId);
+    assertThat(second.isValidToken(userId, token)).isFalse();
+  }
 }

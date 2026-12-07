@@ -8,6 +8,8 @@ import java.util.Base64;
 import java.util.UUID;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
@@ -15,14 +17,16 @@ import org.springframework.stereotype.Service;
 @Service
 public class StockAlertUnsubscribeTokenService {
 
+  private static final Logger log =
+      LoggerFactory.getLogger(StockAlertUnsubscribeTokenService.class);
   private static final String HMAC_ALGORITHM = "HmacSHA256";
 
   private final byte[] secretKeyBytes;
 
   public StockAlertUnsubscribeTokenService(
       @Value("${app.stock-alerts.unsubscribe-secret:}") String explicitSecret,
-      @Value("${application.security.jwt.public-key:}") String jwtPublicKey) {
-    this.secretKeyBytes = resolveSecretKey(explicitSecret, jwtPublicKey);
+      @Value("${application.security.jwt.public-key:}") String ignoredJwtPublicKey) {
+    this.secretKeyBytes = resolveSecretKey(explicitSecret);
   }
 
   public String generateToken(UUID userId) {
@@ -48,29 +52,17 @@ public class StockAlertUnsubscribeTokenService {
         expected.getBytes(StandardCharsets.UTF_8), token.trim().getBytes(StandardCharsets.UTF_8));
   }
 
-  private static byte[] resolveSecretKey(String explicitSecret, String jwtPublicKey) {
+  private static byte[] resolveSecretKey(String explicitSecret) {
     if (explicitSecret != null && !explicitSecret.isBlank()) {
       return sha256(explicitSecret.getBytes(StandardCharsets.UTF_8));
     }
-    String normalizedKey = normalizeKeyMaterial(jwtPublicKey);
-    if (!normalizedKey.isBlank()) {
-      return sha256(
-          (normalizedKey + ":shoploc-stock-alert-unsubscribe").getBytes(StandardCharsets.UTF_8));
+    if (log.isWarnEnabled()) {
+      log.warn(
+          "app.stock-alerts.unsubscribe-secret is not configured; using ephemeral random HMAC key.");
     }
     byte[] randomKey = new byte[32];
     new SecureRandom().nextBytes(randomKey);
     return randomKey;
-  }
-
-  private static String normalizeKeyMaterial(String rawKey) {
-    if (rawKey == null || rawKey.isBlank()) {
-      return "";
-    }
-    return rawKey
-        .replace("-----BEGIN PUBLIC KEY-----", "")
-        .replace("-----END PUBLIC KEY-----", "")
-        .replace("\\n", "")
-        .replaceAll("\\s+", "");
   }
 
   private static byte[] sha256(byte[] input) {
