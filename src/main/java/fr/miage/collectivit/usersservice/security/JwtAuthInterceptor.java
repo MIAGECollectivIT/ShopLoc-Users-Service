@@ -40,8 +40,6 @@ public class JwtAuthInterceptor implements HandlerInterceptor {
           "/v1/.well-known/jwks.json",
           "/v1/auth/revoked-tokens",
           "/v1/auth/revoked-tokens/",
-          "/v1/auth/check-revocation",
-          "/v1/auth/check-revocation/",
           "/swagger-ui.html",
           "/error");
   private static final String DOCS_PREFIX = "/v3/api-docs";
@@ -115,8 +113,23 @@ public class JwtAuthInterceptor implements HandlerInterceptor {
     if (PUBLIC_EXACT_PATHS.contains(normalizedPath)) {
       return true;
     }
+    if (isPublicDynamicPath(normalizedPath, method)) {
+      return true;
+    }
     return normalizedPath.startsWith(DOCS_PREFIX)
         || normalizedPath.startsWith(SWAGGER_PREFIX)
         || normalizedPath.startsWith(WEBJARS_PREFIX);
+  }
+
+  private boolean isPublicDynamicPath(String normalizedPath, String method) {
+    boolean isTokenRevocationCheck =
+        "GET".equals(method)
+            && normalizedPath.startsWith("/v1/auth/tokens/")
+            && normalizedPath.endsWith("/revocation");
+    boolean isStockAlertUnsubscribe =
+        METHOD_POST.equals(method)
+            && normalizedPath.startsWith("/v1/users/")
+            && normalizedPath.endsWith("/stock-alerts/unsubscribe");
+    return isTokenRevocationCheck || isStockAlertUnsubscribe;
   }
 }

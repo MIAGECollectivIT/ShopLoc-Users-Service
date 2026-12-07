@@ -29,7 +29,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 
 @Service
-@SuppressWarnings("PMD.TooManyMethods")
+@SuppressWarnings({"PMD.TooManyMethods", "PMD.GodClass"})
 public class AuthenticationServiceImpl implements AuthenticationService {
 
   private static final int MAX_REGISTRATION_RETRIES = 5;
@@ -114,10 +114,7 @@ public class AuthenticationServiceImpl implements AuthenticationService {
                     new UnauthorizedException(
                         "Invalid credentials (incorrect email address or password)"));
 
-    if (user.isLocked()) {
-      throw new AccountLockedException(
-          "Account temporarily locked due to excessive authentication failures. Please try again later.");
-    }
+    validateAccountActive(user);
 
     if (!passwordEncoder.matches(request.password(), user.getPasswordHash())) {
       user.incrementFailedAttempts(maxFailedAttempts, lockoutMinutes);
@@ -147,6 +144,16 @@ public class AuthenticationServiceImpl implements AuthenticationService {
         .expiresIn(jwtTokenService.getExpirationSeconds())
         .user(UserResponse.fromEntity(user))
         .build();
+  }
+
+  private void validateAccountActive(User user) {
+    if (user.isRevoked()) {
+      throw new UnauthorizedException("Ce compte utilisateur a été révoqué par un administrateur.");
+    }
+    if (user.isLocked()) {
+      throw new AccountLockedException(
+          "Account temporarily locked due to excessive authentication failures. Please try again later.");
+    }
   }
 
   private void validatePasswordPersonalContext(

@@ -21,8 +21,10 @@ public interface UserRepository extends JpaRepository<User, Long>, JpaSpecificat
 
   boolean existsByEmail(String email);
 
-  @Query("SELECT COUNT(c) > 0 FROM Client c WHERE c.clientCode = :clientCode")
+  @Query("SELECT COUNT(c) > 0 FROM Client c WHERE UPPER(c.clientCode) = UPPER(:clientCode)")
   boolean existsByClientCode(@Param("clientCode") String clientCode);
+
+  Optional<User> findByPreservedClientCodeIgnoreCase(String preservedClientCode);
 
   @Query(
       "SELECT u FROM User u WHERE u.role = :role AND (:query IS NULL OR :query = '' OR"

@@ -1,6 +1,8 @@
 package fr.miage.collectivit.usersservice.controller;
 
 import fr.miage.collectivit.usersservice.config.OpenApiConfig;
+import fr.miage.collectivit.usersservice.dto.NotificationPreferencesResponse;
+import fr.miage.collectivit.usersservice.dto.NotificationPreferencesUpdateRequest;
 import fr.miage.collectivit.usersservice.dto.PartnerResponse;
 import fr.miage.collectivit.usersservice.dto.UserResponse;
 import fr.miage.collectivit.usersservice.dto.UserStoreLinkRequest;
@@ -10,6 +12,7 @@ import fr.miage.collectivit.usersservice.dto.VehicleResponse;
 import fr.miage.collectivit.usersservice.exception.ForbiddenException;
 import fr.miage.collectivit.usersservice.exception.UnauthorizedException;
 import fr.miage.collectivit.usersservice.security.JwtAuthInterceptor;
+import fr.miage.collectivit.usersservice.service.StockAlertUnsubscribeTokenService;
 import fr.miage.collectivit.usersservice.service.UserProfileService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -24,12 +27,16 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import java.net.URI;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
-import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
@@ -41,7 +48,6 @@ import org.springframework.web.bind.annotation.RestController;
 
 @RestController
 @RequestMapping({"/v1/users", "/api/v1/users"})
-@RequiredArgsConstructor
 @Tag(
     name = "User Profile",
     description = "Operations related to managing user profiles and vehicles")
@@ -68,6 +74,19 @@ public class UserProfileController {
   private static final String ROLE_SERVICE = "SERVICE";
 
   private final UserProfileService userProfileService;
+  private final StockAlertUnsubscribeTokenService unsubscribeTokenService;
+
+  public UserProfileController(UserProfileService userProfileService) {
+    this(userProfileService, null);
+  }
+
+  @Autowired
+  public UserProfileController(
+      UserProfileService userProfileService,
+      StockAlertUnsubscribeTokenService unsubscribeTokenService) {
+    this.userProfileService = userProfileService;
+    this.unsubscribeTokenService = unsubscribeTokenService;
+  }
 
   @GetMapping("/me")
   @Operation(
@@ -727,5 +746,57 @@ public class UserProfileController {
     String authEmail = resolveAuthEmail(userEmailHeader, servletRequest);
     userProfileService.removeCurrentUserVehicle(authUserId, authEmail, vehicleId);
     return ResponseEntity.noContent().build();
+  }
+
+  @GetMapping("/me/notification-preferences")
+  @Operation(
+      summary = "Get current user email notification preferences",
+      security = @SecurityRequirement(name = OpenApiConfig.SECURITY_SCHEME_NAME))
+  public ResponseEntity<NotificationPreferencesResponse> getNotificationPreferences(
+      @RequestHeader(value = HEADER_USER_ID, required = false) String userIdHeader,
+      HttpServletRequest servletRequest) {
+    String authUserId = resolveAuthId(userIdHeader, servletRequest);
+    return ResponseEntity.ok(userProfileService.getNotificationPreferences(authUserId));
+  }
+
+  @PatchMapping("/me/notification-preferences")
+  @Operation(
+      summary = "Update current user email notification preferences",
+      security = @SecurityRequirement(name = OpenApiConfig.SECURITY_SCHEME_NAME))
+  public ResponseEntity<NotificationPreferencesResponse> updateNotificationPreferences(
+      @RequestBody NotificationPreferencesUpdateRequest request,
+      @RequestHeader(value = HEADER_USER_ID, required = false) String userIdHeader,
+      HttpServletRequest servletRequest) {
+    String authUserId = resolveAuthId(userIdHeader, servletRequest);
+    return ResponseEntity.ok(userProfileService.updateNotificationPreferences(authUserId, request));
+  }
+
+  @PostMapping(
+      value = "/{userId}/stock-alerts/unsubscribe",
+      produces = MediaType.APPLICATION_JSON_VALUE)
+  @Operation(summary = "Unsubscribe user from stock alert emails via signed Bearer token")
+  public ResponseEntity<Map<String, String>> unsubscribeStockAlerts(
+      @PathVariable UUID userId,
+      @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authHeader) {
+    String token =
+        authHeader != null && authHeader.startsWith("Bearer ")
+            ? authHeader.substring("Bearer ".length()).trim()
+            : "";
+    if (unsubscribeTokenService == null || !unsubscribeTokenService.isValidToken(userId, token)) {
+      return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+          .body(
+              Map.of(
+                  "status",
+                  "invalid",
+                  "message",
+                  "Ce lien de désabonnement est invalide ou a expiré."));
+    }
+    userProfileService.unsubscribeStockAlerts(userId);
+    return ResponseEntity.ok(
+        Map.of(
+            "status",
+            "unsubscribed",
+            "message",
+            "Vous ne recevrez plus d'emails d'alerte de stock pour votre compte commerçant."));
   }
 }

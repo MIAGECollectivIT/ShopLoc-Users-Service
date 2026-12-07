@@ -1,8 +1,8 @@
 package fr.miage.collectivit.usersservice.security;
 
-import fr.miage.collectivit.usersservice.entity.Client;
 import fr.miage.collectivit.usersservice.entity.User;
 import fr.miage.collectivit.usersservice.exception.UnauthorizedException;
+import fr.miage.collectivit.usersservice.repository.UserRepository;
 import fr.miage.collectivit.usersservice.service.TokenRevocationService;
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.JwtException;
@@ -48,6 +48,9 @@ public class JwtTokenService {
 
   @Autowired(required = false)
   private TokenRevocationService tokenRevocationService;
+
+  @Autowired(required = false)
+  private UserRepository userRepository;
 
   private PrivateKey rsaPrivateKey;
   private PublicKey rsaPublicKey;
@@ -116,8 +119,8 @@ public class JwtTokenService {
             .claim("firstName", user.getFirstName())
             .claim("lastName", user.getLastName());
 
-    if (user instanceof Client client && client.getClientCode() != null) {
-      builder.claim("clientCode", client.getClientCode());
+    if (user.getClientCode() != null) {
+      builder.claim("clientCode", user.getClientCode());
     }
 
     return builder.signWith(rsaPrivateKey, Jwts.SIG.RS256).compact();
@@ -138,7 +141,40 @@ public class JwtTokenService {
       throw new UnauthorizedException("Token has been revoked upon logout.");
     }
 
+    verifyUserNotRevoked(claims);
+
     return claims;
+  }
+
+  private void verifyUserNotRevoked(Claims claims) {
+    if (userRepository == null) {
+      return;
+    }
+    UUID userId = parseUserIdClaim(claims);
+    if (userId == null) {
+      return;
+    }
+    User user = userRepository.findByPublicId(userId).orElse(null);
+    if (user != null && user.isRevoked() && isIssuedBeforeRevocation(claims, user)) {
+      throw new UnauthorizedException("User account has been revoked.");
+    }
+  }
+
+  private UUID parseUserIdClaim(Claims claims) {
+    String userIdStr = claims.get("userId", String.class);
+    if (userIdStr == null || userIdStr.isBlank()) {
+      return null;
+    }
+    try {
+      return UUID.fromString(userIdStr);
+    } catch (IllegalArgumentException ignored) {
+      return null;
+    }
+  }
+
+  private boolean isIssuedBeforeRevocation(Claims claims, User user) {
+    Date issuedAt = claims.getIssuedAt();
+    return issuedAt == null || !issuedAt.toInstant().isAfter(user.getRevokedAt());
   }
 
   public long getExpirationSeconds() {

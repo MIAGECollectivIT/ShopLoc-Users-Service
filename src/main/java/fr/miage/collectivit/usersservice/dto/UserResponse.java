@@ -43,8 +43,13 @@ public record UserResponse(
         Instant createdAt,
     @Schema(description = "Profile last update timestamp", example = "2026-11-07T12:00:00Z")
         Instant updatedAt,
-    @Schema(description = "Number of stores linked to the user", example = "1")
-        Integer storesCount) {
+    @Schema(description = "Number of stores linked to the user", example = "1") Integer storesCount,
+    @Schema(description = "Whether the user receives stock alert emails", example = "true")
+        Boolean stockAlertsEnabled,
+    @Schema(description = "Whether the account has been revoked by an administrator")
+        Boolean isRevoked,
+    @Schema(description = "Timestamp when the account was revoked") Instant revokedAt,
+    @Schema(description = "Administrative reason for account revocation") String revocationReason) {
   public static UserResponse fromEntity(User user) {
     return fromEntity(user, null);
   }
@@ -53,7 +58,7 @@ public record UserResponse(
     if (user == null) {
       return null;
     }
-    String clientCode = null;
+    String clientCode = user.getClientCode();
     String pickupLocation = null;
     List<String> licensePlates = null;
 
@@ -78,6 +83,10 @@ public record UserResponse(
         .createdAt(user.getCreatedAt())
         .updatedAt(user.getUpdatedAt())
         .storesCount(storesCount)
+        .stockAlertsEnabled(user.isStockAlertsEnabled())
+        .isRevoked(user.isRevoked())
+        .revokedAt(user.getRevokedAt())
+        .revocationReason(user.getRevocationReason())
         .build();
   }
 }

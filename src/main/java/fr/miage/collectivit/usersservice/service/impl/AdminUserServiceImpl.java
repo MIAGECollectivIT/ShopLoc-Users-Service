@@ -2,13 +2,18 @@ package fr.miage.collectivit.usersservice.service.impl;
 
 import static java.util.Locale.ROOT;
 
+import fr.miage.collectivit.usersservice.dto.AdminRevokeUserRequest;
+import fr.miage.collectivit.usersservice.dto.AdminUserFilterCriteria;
 import fr.miage.collectivit.usersservice.dto.AdminUserUpdateRequest;
 import fr.miage.collectivit.usersservice.dto.PageResponse;
 import fr.miage.collectivit.usersservice.dto.UserResponse;
+import fr.miage.collectivit.usersservice.entity.AdminAuditLog;
 import fr.miage.collectivit.usersservice.entity.User;
 import fr.miage.collectivit.usersservice.entity.UserRole;
 import fr.miage.collectivit.usersservice.exception.EmailAlreadyExistsException;
+import fr.miage.collectivit.usersservice.exception.ForbiddenException;
 import fr.miage.collectivit.usersservice.exception.UserNotFoundException;
+import fr.miage.collectivit.usersservice.repository.AdminAuditLogRepository;
 import fr.miage.collectivit.usersservice.repository.UserRepository;
 import fr.miage.collectivit.usersservice.repository.UserSpecifications;
 import fr.miage.collectivit.usersservice.repository.UserStoreRepository;
@@ -31,24 +36,23 @@ import org.springframework.transaction.annotation.Transactional;
 @Slf4j
 @Service
 @RequiredArgsConstructor
+@SuppressWarnings({
+  "PMD.ExcessiveImports",
+  "PMD.GodClass",
+  "PMD.TooManyMethods",
+  "PMD.AvoidDuplicateLiterals"
+})
 public class AdminUserServiceImpl implements AdminUserService {
 
   private final UserRepository userRepository;
   private final UserStoreRepository userStoreRepository;
   private final UserRoleTransitionService userRoleTransitionService;
+  private final AdminAuditLogRepository adminAuditLogRepository;
 
   @Override
   @Transactional(readOnly = true)
-  public PageResponse<UserResponse> getUsers(
-      String query,
-      UserRole role,
-      Boolean locked,
-      Boolean eligibleForStore,
-      Instant from,
-      Instant to,
-      Pageable pageable) {
-    Specification<User> spec =
-        UserSpecifications.withFilters(query, role, locked, eligibleForStore, from, to);
+  public PageResponse<UserResponse> getUsers(AdminUserFilterCriteria criteria, Pageable pageable) {
+    Specification<User> spec = UserSpecifications.withFilters(criteria);
     Page<User> page = userRepository.findAll(spec, pageable);
     List<User> users = page.getContent();
     Map<Long, Integer> storeCounts = fetchStoreCounts(users);
@@ -143,6 +147,109 @@ public class AdminUserServiceImpl implements AdminUserService {
       log.info("Admin unlocked user id={} (publicId={})", saved.getId(), saved.getPublicId());
     }
     return UserResponse.fromEntity(saved);
+  }
+
+  @Override
+  @Transactional
+  @CacheEvict(value = "userProfiles", key = "#id")
+  public UserResponse revokeUser(UUID id, AdminRevokeUserRequest request, String actorEmail) {
+    User user = findUserOrThrow(id);
+    validateRevocable(user);
+
+    boolean force = request != null && Boolean.TRUE.equals(request.force());
+    var remainingStores = userStoreRepository.findByUserId(user.getId());
+    if (!remainingStores.isEmpty() && !force) {
+      throw new IllegalStateException(
+          "Ce commerçant possède encore "
+              + remainingStores.size()
+              + " commerce(s) actif(s). Veuillez les réassigner ou les révoquer avant de révoquer le compte.");
+    }
+
+    String reason = resolveRevocationReason(request);
+    String actor = resolveActorEmail(actorEmail);
+
+    user.setRevokedAt(Instant.now());
+    user.setRevokedBy(actor);
+    user.setRevocationReason(reason);
+    User saved = userRepository.save(user);
+
+    adminAuditLogRepository.save(
+        AdminAuditLog.builder()
+            .action("REVOKE_USER")
+            .targetUserId(saved.getPublicId())
+            .actorEmail(actor)
+            .reason(reason)
+            .details(request == null ? null : request.storeResolutionSummary())
+            .build());
+
+    logRevocation(actor, saved, reason);
+    return UserResponse.fromEntity(saved, remainingStores.size());
+  }
+
+  @Override
+  @Transactional
+  @CacheEvict(value = "userProfiles", key = "#id")
+  public UserResponse restoreUser(UUID id, String actorEmail) {
+    User user = findUserOrThrow(id);
+    if (!user.isRevoked()) {
+      throw new IllegalStateException("Ce compte utilisateur n'est pas révoqué.");
+    }
+
+    String actor = resolveActorEmail(actorEmail);
+    String previousReason = user.getRevocationReason();
+    user.setRevokedAt(null);
+    user.setRevokedBy(null);
+    user.setRevocationReason(null);
+    User saved = userRepository.save(user);
+
+    adminAuditLogRepository.save(
+        AdminAuditLog.builder()
+            .action("RESTORE_USER")
+            .targetUserId(saved.getPublicId())
+            .actorEmail(actor)
+            .reason("Annulation de la révocation")
+            .details(previousReason)
+            .build());
+
+    if (log.isInfoEnabled()) {
+      log.info(
+          "Admin {} restored user id={} (publicId={})", actor, saved.getId(), saved.getPublicId());
+    }
+    return UserResponse.fromEntity(saved);
+  }
+
+  private void logRevocation(String actor, User saved, String reason) {
+    if (log.isInfoEnabled()) {
+      log.info(
+          "Admin {} revoked user id={} (publicId={}) reason='{}'",
+          actor,
+          saved.getId(),
+          saved.getPublicId(),
+          reason);
+    }
+  }
+
+  private void validateRevocable(User user) {
+    if (user.getRole() == UserRole.ADMIN) {
+      throw new ForbiddenException("Impossible de révoquer un compte administrateur.");
+    }
+    if (user.isRevoked()) {
+      throw new IllegalStateException("Ce compte utilisateur est déjà révoqué.");
+    }
+  }
+
+  private String resolveRevocationReason(AdminRevokeUserRequest request) {
+    if (request != null && request.reason() != null && !request.reason().isBlank()) {
+      return request.reason().trim();
+    }
+    return "Révocation administrative";
+  }
+
+  private String resolveActorEmail(String actorEmail) {
+    if (actorEmail != null && !actorEmail.isBlank()) {
+      return actorEmail.trim();
+    }
+    return "ADMIN";
   }
 
   private User findUserOrThrow(UUID id) {

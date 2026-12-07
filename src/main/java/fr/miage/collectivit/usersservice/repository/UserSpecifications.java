@@ -2,6 +2,7 @@ package fr.miage.collectivit.usersservice.repository;
 
 import static java.util.Locale.ROOT;
 
+import fr.miage.collectivit.usersservice.dto.AdminUserFilterCriteria;
 import fr.miage.collectivit.usersservice.entity.User;
 import fr.miage.collectivit.usersservice.entity.UserRole;
 import jakarta.persistence.criteria.CriteriaBuilder;
@@ -16,9 +17,25 @@ import org.springframework.data.jpa.domain.Specification;
 public final class UserSpecifications {
 
   private static final String FIELD_LOCKED_UNTIL = "lockedUntil";
+  private static final String FIELD_REVOKED_AT = "revokedAt";
   private static final String FIELD_CREATED_AT = "createdAt";
 
   private UserSpecifications() {}
+
+  public static Specification<User> withFilters(AdminUserFilterCriteria criteria) {
+    return (root, criteriaQuery, cb) -> {
+      List<Predicate> predicates = new ArrayList<>();
+      if (criteria != null) {
+        addQueryPredicate(predicates, cb, root, criteria.query());
+        addRolePredicate(predicates, cb, root, criteria.role());
+        addLockedPredicate(predicates, cb, root, criteria.locked());
+        addRevokedPredicate(predicates, cb, root, criteria.revoked());
+        addEligibleForStorePredicate(predicates, cb, root, criteria.eligibleForStore());
+        addDatePredicates(predicates, cb, root, criteria.from(), criteria.to());
+      }
+      return cb.and(predicates.toArray(new Predicate[0]));
+    };
+  }
 
   public static Specification<User> withFilters(
       String query,
@@ -27,17 +44,8 @@ public final class UserSpecifications {
       Boolean eligibleForStore,
       Instant from,
       Instant to) {
-    return (root, criteriaQuery, cb) -> {
-      List<Predicate> predicates = new ArrayList<>();
-
-      addQueryPredicate(predicates, cb, root, query);
-      addRolePredicate(predicates, cb, root, role);
-      addLockedPredicate(predicates, cb, root, locked);
-      addEligibleForStorePredicate(predicates, cb, root, eligibleForStore);
-      addDatePredicates(predicates, cb, root, from, to);
-
-      return cb.and(predicates.toArray(new Predicate[0]));
-    };
+    return withFilters(
+        new AdminUserFilterCriteria(query, role, locked, null, eligibleForStore, from, to));
   }
 
   private static void addQueryPredicate(
@@ -68,6 +76,18 @@ public final class UserSpecifications {
         predicates.add(cb.and(cb.isNotNull(lockedUntil), cb.greaterThan(lockedUntil, now)));
       } else {
         predicates.add(cb.or(cb.isNull(lockedUntil), cb.lessThanOrEqualTo(lockedUntil, now)));
+      }
+    }
+  }
+
+  private static void addRevokedPredicate(
+      List<Predicate> predicates, CriteriaBuilder cb, Root<User> root, Boolean revoked) {
+    if (revoked != null) {
+      Path<Instant> revokedAt = root.get(FIELD_REVOKED_AT);
+      if (Boolean.TRUE.equals(revoked)) {
+        predicates.add(cb.isNotNull(revokedAt));
+      } else {
+        predicates.add(cb.isNull(revokedAt));
       }
     }
   }
