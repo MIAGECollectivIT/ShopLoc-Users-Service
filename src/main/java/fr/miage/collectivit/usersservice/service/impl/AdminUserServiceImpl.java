@@ -3,6 +3,7 @@ package fr.miage.collectivit.usersservice.service.impl;
 import static java.util.Locale.ROOT;
 
 import fr.miage.collectivit.usersservice.dto.AdminRevokeUserRequest;
+import fr.miage.collectivit.usersservice.dto.AdminUserFilterCriteria;
 import fr.miage.collectivit.usersservice.dto.AdminUserUpdateRequest;
 import fr.miage.collectivit.usersservice.dto.PageResponse;
 import fr.miage.collectivit.usersservice.dto.UserResponse;
@@ -50,16 +51,8 @@ public class AdminUserServiceImpl implements AdminUserService {
 
   @Override
   @Transactional(readOnly = true)
-  public PageResponse<UserResponse> getUsers(
-      String query,
-      UserRole role,
-      Boolean locked,
-      Boolean eligibleForStore,
-      Instant from,
-      Instant to,
-      Pageable pageable) {
-    Specification<User> spec =
-        UserSpecifications.withFilters(query, role, locked, eligibleForStore, from, to);
+  public PageResponse<UserResponse> getUsers(AdminUserFilterCriteria criteria, Pageable pageable) {
+    Specification<User> spec = UserSpecifications.withFilters(criteria);
     Page<User> page = userRepository.findAll(spec, pageable);
     List<User> users = page.getContent();
     Map<Long, Integer> storeCounts = fetchStoreCounts(users);
