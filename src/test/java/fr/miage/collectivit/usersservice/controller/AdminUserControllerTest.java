@@ -1,6 +1,7 @@
 package fr.miage.collectivit.usersservice.controller;
 
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -11,6 +12,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
+import fr.miage.collectivit.usersservice.dto.AdminUserFilterCriteria;
 import fr.miage.collectivit.usersservice.dto.AdminUserUpdateRequest;
 import fr.miage.collectivit.usersservice.dto.PageResponse;
 import fr.miage.collectivit.usersservice.dto.UserResponse;
@@ -85,7 +87,7 @@ class AdminUserControllerTest {
 
     PageResponse<UserResponse> pageResponse = PageResponse.of(List.of(user), 0, 20, 1, 1);
 
-    when(adminUserService.getUsers(any(), any(), any(), any(), any(), any(), any(Pageable.class)))
+    when(adminUserService.getUsers(any(AdminUserFilterCriteria.class), any(Pageable.class)))
         .thenReturn(pageResponse);
 
     mockMvc
@@ -119,7 +121,12 @@ class AdminUserControllerTest {
     PageResponse<UserResponse> pageResponse = PageResponse.of(List.of(user), 0, 10, 1, 1);
 
     when(adminUserService.getUsers(
-            eq("alice"), any(), any(), eq(true), any(), any(), any(Pageable.class)))
+            argThat(
+                c ->
+                    c != null
+                        && "alice".equals(c.query())
+                        && Boolean.TRUE.equals(c.eligibleForStore())),
+            any(Pageable.class)))
         .thenReturn(pageResponse);
 
     mockMvc
@@ -133,6 +140,38 @@ class AdminUserControllerTest {
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.content[0].id").value(publicId.toString()))
         .andExpect(jsonPath("$.content[0].storesCount").value(0));
+  }
+
+  @Test
+  void shouldFilterRevokedUsersWhenAdmin() throws Exception {
+    UUID publicId = UUID.randomUUID();
+    UserResponse revokedUser =
+        UserResponse.builder()
+            .id(publicId)
+            .email("revoked@example.com")
+            .firstName("Paul")
+            .lastName("Durand")
+            .role(UserRole.CLIENT)
+            .isLocked(false)
+            .isRevoked(true)
+            .build();
+
+    PageResponse<UserResponse> pageResponse = PageResponse.of(List.of(revokedUser), 0, 10, 1, 1);
+
+    when(adminUserService.getUsers(
+            argThat(c -> c != null && Boolean.TRUE.equals(c.revoked())), any(Pageable.class)))
+        .thenReturn(pageResponse);
+
+    mockMvc
+        .perform(
+            get("/api/v1/admin/users")
+                .requestAttr(JwtAuthInterceptor.ATTR_USER_ROLE, "ADMIN")
+                .param("revoked", "true")
+                .param("page", "0")
+                .param("size", "10"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.content[0].email").value("revoked@example.com"))
+        .andExpect(jsonPath("$.content[0].isRevoked").value(true));
   }
 
   @Test

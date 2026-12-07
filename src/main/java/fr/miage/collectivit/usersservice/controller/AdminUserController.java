@@ -2,6 +2,7 @@ package fr.miage.collectivit.usersservice.controller;
 
 import fr.miage.collectivit.usersservice.config.OpenApiConfig;
 import fr.miage.collectivit.usersservice.dto.AdminRevokeUserRequest;
+import fr.miage.collectivit.usersservice.dto.AdminUserFilterCriteria;
 import fr.miage.collectivit.usersservice.dto.AdminUserUpdateRequest;
 import fr.miage.collectivit.usersservice.dto.PageResponse;
 import fr.miage.collectivit.usersservice.dto.UserResponse;
@@ -43,10 +44,12 @@ public class AdminUserController {
   @Operation(
       summary = "List all users with filters and pagination",
       security = @SecurityRequirement(name = OpenApiConfig.SECURITY_SCHEME_NAME))
+  @SuppressWarnings("PMD.ExcessiveParameterList")
   public ResponseEntity<PageResponse<UserResponse>> getUsers(
       @RequestParam(value = "query", required = false) String query,
       @RequestParam(value = "role", required = false) UserRole role,
       @RequestParam(value = "locked", required = false) Boolean locked,
+      @RequestParam(value = "revoked", required = false) Boolean revoked,
       @RequestParam(value = "eligibleForStore", required = false) Boolean eligibleForStore,
       @RequestParam(value = "from", required = false) Instant from,
       @RequestParam(value = "to", required = false) Instant to,
@@ -57,8 +60,9 @@ public class AdminUserController {
     Pageable pageable =
         PageRequest.of(
             Math.max(0, page), Math.min(100, Math.max(1, size)), Sort.by("createdAt").descending());
-    return ResponseEntity.ok(
-        adminUserService.getUsers(query, role, locked, eligibleForStore, from, to, pageable));
+    AdminUserFilterCriteria criteria =
+        new AdminUserFilterCriteria(query, role, locked, revoked, eligibleForStore, from, to);
+    return ResponseEntity.ok(adminUserService.getUsers(criteria, pageable));
   }
 
   @GetMapping("/{id}")

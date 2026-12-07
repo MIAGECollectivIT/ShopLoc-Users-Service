@@ -6,6 +6,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import fr.miage.collectivit.usersservice.dto.AdminUserFilterCriteria;
 import fr.miage.collectivit.usersservice.dto.AdminUserUpdateRequest;
 import fr.miage.collectivit.usersservice.dto.PageResponse;
 import fr.miage.collectivit.usersservice.dto.UserResponse;
@@ -73,9 +74,10 @@ class AdminUserServiceTest {
     when(userStoreRepository.countStoresByUserIds(List.of(1L)))
         .thenReturn(List.<Object[]>of(new Object[] {1L, 2L}));
 
+    AdminUserFilterCriteria criteria =
+        new AdminUserFilterCriteria("alice", UserRole.CLIENT, false, false, true, null, null);
     PageResponse<UserResponse> response =
-        adminUserService.getUsers(
-            "alice", UserRole.CLIENT, false, true, null, null, PageRequest.of(0, 20));
+        adminUserService.getUsers(criteria, PageRequest.of(0, 20));
 
     assertThat(response.content()).hasSize(1);
     assertThat(response.content().getFirst().email()).isEqualTo("alice@example.com");
