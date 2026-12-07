@@ -5,6 +5,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 
 import fr.miage.collectivit.usersservice.controller.UserProfileController;
+import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -29,14 +30,16 @@ class StockAlertUnsubscribeTokenServiceTest {
     assertThat(tokenService.isValidToken(userId, validToken)).isTrue();
     assertThat(tokenService.isValidToken(UUID.randomUUID(), validToken)).isFalse();
 
-    ResponseEntity<String> okResponse = controller.unsubscribeStockAlerts(userId, validToken);
+    ResponseEntity<Map<String, String>> okResponse =
+        controller.unsubscribeStockAlerts(userId, "Bearer " + validToken);
     assertThat(okResponse.getStatusCode()).isEqualTo(HttpStatus.OK);
-    assertThat(okResponse.getBody()).contains("Désabonnement confirmé");
+    assertThat(okResponse.getBody()).containsEntry("status", "unsubscribed");
     verify(userProfileService).unsubscribeStockAlerts(userId);
 
-    ResponseEntity<String> badResponse = controller.unsubscribeStockAlerts(userId, "bad-token");
+    ResponseEntity<Map<String, String>> badResponse =
+        controller.unsubscribeStockAlerts(userId, "Bearer bad-token");
     assertThat(badResponse.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
-    assertThat(badResponse.getBody()).contains("Lien invalide");
+    assertThat(badResponse.getBody()).containsEntry("status", "invalid");
     verify(userProfileService, never()).unsubscribeStockAlerts(UUID.randomUUID());
   }
 }
