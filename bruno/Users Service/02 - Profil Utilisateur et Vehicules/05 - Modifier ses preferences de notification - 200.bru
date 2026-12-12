@@ -1,0 +1,31 @@
+meta {
+  name: 05 - Modifier ses preferences de notification - 200
+  type: http
+  seq: 5
+}
+
+patch {
+  url: {{baseUrl}}/v1/users/me/notification-preferences
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{merchantToken}}
+}
+
+headers {
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "stockAlertsEnabled": true
+  }
+}
+
+assert {
+  res.status: eq 200
+  res.body.stockAlertsEnabled: eq true
+}
+

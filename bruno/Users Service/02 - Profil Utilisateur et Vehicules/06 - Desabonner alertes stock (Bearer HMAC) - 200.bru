@@ -1,0 +1,20 @@
+meta {
+  name: 06 - Desabonner alertes stock (Bearer HMAC) - 200
+  type: http
+  seq: 6
+}
+
+post {
+  url: {{baseUrl}}/v1/users/{{userId}}/stock-alerts/unsubscribe
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{unsubscribeToken}}
+}
+
+assert {
+  res.status: eq 200
+}
+
