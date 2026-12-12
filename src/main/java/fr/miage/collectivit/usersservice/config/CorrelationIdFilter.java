@@ -50,4 +50,3 @@ public class CorrelationIdFilter extends OncePerRequestFilter {
     return trimmed;
   }
 }
-
