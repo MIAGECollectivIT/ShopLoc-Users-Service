@@ -61,6 +61,8 @@ class CampaignEmailServiceTest {
     assertThat(rendered).contains("&lt;Jean&gt;");
     assertThat(rendered).contains("/marketing/unsubscribe/" + user.getPublicId());
     assertThat(rendered).contains("Se désabonner");
+    assertThat(rendered).contains("/mentions-legales");
+    assertThat(rendered).contains("collectivitcontact@gmail.com");
   }
 
   @Test
