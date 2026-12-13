@@ -45,7 +45,7 @@ public class CampaignEmailService {
       ObjectProvider<JavaMailSender> mailSenderProvider,
       MarketingUnsubscribeTokenService unsubscribeTokenService,
       @Autowired(required = false) CampaignSegmentsClient segmentsClient,
-      @Value("${spring.mail.from:contact@shop-loc.fr}") String fromEmail,
+      @Value("${spring.mail.from:collectivitcontact@gmail.com}") String fromEmail,
       @Value("${app.frontend.base-url:http://localhost:4321}") String frontendBaseUrl) {
     this.mailSenderProvider = mailSenderProvider;
     this.unsubscribeTokenService = unsubscribeTokenService;
