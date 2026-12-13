@@ -88,6 +88,14 @@ public class User {
   @Builder.Default
   private boolean stockAlertsEnabled = true;
 
+  @Column(name = "marketing_emails_enabled", nullable = false)
+  @Builder.Default
+  private boolean marketingEmailsEnabled = true;
+
+  @Column(name = "in_app_promotions_enabled", nullable = false)
+  @Builder.Default
+  private boolean inAppPromotionsEnabled = true;
+
   @Column(name = "revoked_at")
   private Instant revokedAt;
 

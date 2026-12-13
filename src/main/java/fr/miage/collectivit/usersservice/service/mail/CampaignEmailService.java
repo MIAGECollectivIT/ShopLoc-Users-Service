@@ -1,0 +1,185 @@
+package fr.miage.collectivit.usersservice.service.mail;
+
+import fr.miage.collectivit.usersservice.entity.PromotionalCampaign;
+import fr.miage.collectivit.usersservice.entity.User;
+import fr.miage.collectivit.usersservice.service.MarketingUnsubscribeTokenService;
+import fr.miage.collectivit.usersservice.service.client.CampaignSegmentsClient;
+import fr.miage.collectivit.usersservice.service.client.UserLoyaltyContext;
+import jakarta.mail.MessagingException;
+import jakarta.mail.internet.MimeMessage;
+import java.nio.charset.StandardCharsets;
+import java.util.Locale;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.mail.javamail.JavaMailSender;
+import org.springframework.mail.javamail.MimeMessageHelper;
+import org.springframework.stereotype.Service;
+import org.springframework.web.util.HtmlUtils;
+
+/**
+ * Dispatches personalized HTML promotional/survey/reactivation emails with RFC-8058
+ * List-Unsubscribe headers and one-click legal unsubscribe links.
+ */
+@Slf4j
+@Service
+public class CampaignEmailService {
+
+  private final ObjectProvider<JavaMailSender> mailSenderProvider;
+  private final MarketingUnsubscribeTokenService unsubscribeTokenService;
+  private final CampaignSegmentsClient segmentsClient;
+  private final String fromEmail;
+  private final String frontendBaseUrl;
+
+  public CampaignEmailService(
+      ObjectProvider<JavaMailSender> mailSenderProvider,
+      MarketingUnsubscribeTokenService unsubscribeTokenService,
+      String fromEmail,
+      String frontendBaseUrl) {
+    this(mailSenderProvider, unsubscribeTokenService, null, fromEmail, frontendBaseUrl);
+  }
+
+  @Autowired
+  public CampaignEmailService(
+      ObjectProvider<JavaMailSender> mailSenderProvider,
+      MarketingUnsubscribeTokenService unsubscribeTokenService,
+      @Autowired(required = false) CampaignSegmentsClient segmentsClient,
+      @Value("${spring.mail.from:contact@shop-loc.fr}") String fromEmail,
+      @Value("${app.frontend.base-url:http://localhost:4321}") String frontendBaseUrl) {
+    this.mailSenderProvider = mailSenderProvider;
+    this.unsubscribeTokenService = unsubscribeTokenService;
+    this.segmentsClient = segmentsClient;
+    this.fromEmail = fromEmail;
+    this.frontendBaseUrl = frontendBaseUrl.replaceAll("/+$", "");
+  }
+
+  public void sendCampaignEmail(User recipient, PromotionalCampaign campaign) {
+    if (recipient == null || recipient.getEmail() == null || recipient.getEmail().isBlank()) {
+      return;
+    }
+    JavaMailSender mailSender = mailSenderProvider.getIfAvailable();
+    if (mailSender == null) {
+      if (log.isWarnEnabled()) {
+        log.warn(
+            "JavaMailSender is not configured. Skipping campaign email '{}' for user {}",
+            campaign.getTitle(),
+            recipient.getPublicId());
+      }
+      return;
+    }
+
+    String unsubscribeUrl = buildUnsubscribeUrl(recipient);
+    String htmlBody = renderHtmlForRecipient(campaign, recipient);
+
+    try {
+      MimeMessage mimeMessage = mailSender.createMimeMessage();
+      MimeMessageHelper helper =
+          new MimeMessageHelper(mimeMessage, true, StandardCharsets.UTF_8.name());
+      helper.setFrom(fromEmail);
+      helper.setTo(recipient.getEmail().trim());
+      helper.setSubject(campaign.getSubject());
+      helper.setText(stripHtml(htmlBody), htmlBody);
+
+      mimeMessage.addHeader("List-Unsubscribe", "<" + unsubscribeUrl + ">");
+      mimeMessage.addHeader("List-Unsubscribe-Post", "List-Unsubscribe=One-Click");
+
+      mailSender.send(mimeMessage);
+    } catch (MessagingException ex) {
+      throw new IllegalStateException(
+          "Failed to send campaign email to user " + recipient.getPublicId(), ex);
+    }
+  }
+
+  public String renderHtmlForRecipient(PromotionalCampaign campaign, User recipient) {
+    String unsubscribeUrl = buildUnsubscribeUrl(recipient);
+    String rawHtml = campaign.getHtmlContent() != null ? campaign.getHtmlContent() : "";
+    boolean hasExplicitUnsubscribePlaceholder = rawHtml.contains("{{unsubscribeUrl}}");
+
+    String rendered = applyPlaceholders(rawHtml, recipient, unsubscribeUrl);
+
+    if (!hasExplicitUnsubscribePlaceholder) {
+      rendered +=
+          """
+          <div style="margin-top:32px;padding-top:16px;border-top:1px solid #e2e8f0;text-align:center;font-size:12px;color:#64748b;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;">
+            <p style="margin:0 0 8px 0;">Vous recevez cet e-mail car vous êtes inscrit aux communications ShopLoc.</p>
+            <p style="margin:0;"><a href="%s" style="color:#0284c7;text-decoration:underline;">Se désabonner en un clic</a></p>
+          </div>
+          """
+              .formatted(unsubscribeUrl);
+    }
+
+    String trimmedLower = rendered.trim().toLowerCase(Locale.ROOT);
+    if (trimmedLower.startsWith("<!doctype") || trimmedLower.startsWith("<html")) {
+      return rendered;
+    }
+    return """
+        <!DOCTYPE html>
+        <html lang="fr">
+        <head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1.0"></head>
+        <body style="margin:0;padding:24px;background-color:#f8fafc;color:#0f172a;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;">
+          <div style="max-width:640px;margin:0 auto;background:#ffffff;border-radius:12px;border:1px solid #e2e8f0;padding:24px;">
+            %s
+          </div>
+        </body>
+        </html>
+        """
+        .formatted(rendered);
+  }
+
+  public String renderInAppHtmlForRecipient(PromotionalCampaign campaign, User recipient) {
+    String rawHtml = campaign.getHtmlContent() != null ? campaign.getHtmlContent() : "";
+    return applyPlaceholders(rawHtml, recipient, buildUnsubscribeUrl(recipient));
+  }
+
+  private String applyPlaceholders(String rawHtml, User recipient, String unsubscribeUrl) {
+    String firstName =
+        recipient.getFirstName() != null ? HtmlUtils.htmlEscape(recipient.getFirstName()) : "";
+    String lastName =
+        recipient.getLastName() != null ? HtmlUtils.htmlEscape(recipient.getLastName()) : "";
+    String clientCode =
+        recipient.getClientCode() != null ? HtmlUtils.htmlEscape(recipient.getClientCode()) : "";
+    String pickupLocation =
+        recipient.getPickupLocation() != null
+            ? HtmlUtils.htmlEscape(recipient.getPickupLocation())
+            : "Mairie centrale";
+
+    String rendered =
+        rawHtml
+            .replace("{{firstName}}", firstName)
+            .replace("{{lastName}}", lastName)
+            .replace("{{clientCode}}", clientCode)
+            .replace("{{pickupLocation}}", pickupLocation)
+            .replace("{{unsubscribeUrl}}", unsubscribeUrl);
+
+    boolean needsLoyaltyContext =
+        rendered.contains("{{vfpDaysRemaining}}")
+            || rendered.contains("{{vfpRemainingPurchases}}")
+            || rendered.contains("{{vfpMaintainPurchases}}")
+            || rendered.contains("{{pointsBalance}}");
+
+    if (needsLoyaltyContext) {
+      UserLoyaltyContext ctx =
+          segmentsClient != null
+              ? segmentsClient.getUserLoyaltyContext(recipient.getPublicId())
+              : UserLoyaltyContext.empty();
+      rendered =
+          rendered
+              .replace("{{vfpDaysRemaining}}", String.valueOf(ctx.vfpDaysRemaining()))
+              .replace("{{vfpRemainingPurchases}}", String.valueOf(ctx.vfpRemainingPurchases()))
+              .replace("{{vfpMaintainPurchases}}", String.valueOf(ctx.vfpMaintainPurchases()))
+              .replace("{{pointsBalance}}", String.valueOf(ctx.pointsBalance()));
+    }
+
+    return rendered;
+  }
+
+  private String buildUnsubscribeUrl(User recipient) {
+    String token = unsubscribeTokenService.generateToken(recipient.getPublicId());
+    return frontendBaseUrl + "/marketing/unsubscribe/" + recipient.getPublicId() + "#" + token;
+  }
+
+  private static String stripHtml(String html) {
+    return html.replaceAll("<[^>]*>", " ").replaceAll("\\s+", " ").trim();
+  }
+}

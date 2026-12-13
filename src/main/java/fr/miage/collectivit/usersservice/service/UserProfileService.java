@@ -48,4 +48,6 @@ public interface UserProfileService {
       String userIdHeader, NotificationPreferencesUpdateRequest request);
 
   void unsubscribeStockAlerts(UUID userId);
+
+  void unsubscribeMarketingEmails(UUID userId);
 }

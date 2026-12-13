@@ -2,6 +2,8 @@ package fr.miage.collectivit.usersservice.repository;
 
 import fr.miage.collectivit.usersservice.entity.User;
 import fr.miage.collectivit.usersservice.entity.UserRole;
+import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -33,4 +35,19 @@ public interface UserRepository extends JpaRepository<User, Long>, JpaSpecificat
           + " '%')))")
   List<User> searchByRoleAndQuery(
       @Param("role") UserRole role, @Param("query") String query, Pageable pageable);
+
+  @Query(
+      "SELECT u FROM User u WHERE u.role = fr.miage.collectivit.usersservice.entity.UserRole.CLIENT "
+          + "AND u.revokedAt IS NULL")
+  List<User> findAllActiveClients();
+
+  @Query(
+      "SELECT u FROM User u WHERE u.role = fr.miage.collectivit.usersservice.entity.UserRole.CLIENT "
+          + "AND u.revokedAt IS NULL AND u.publicId IN :publicIds")
+  List<User> findActiveClientsByPublicIds(@Param("publicIds") Collection<UUID> publicIds);
+
+  @Query(
+      "SELECT u FROM User u WHERE u.role = fr.miage.collectivit.usersservice.entity.UserRole.CLIENT "
+          + "AND u.revokedAt IS NULL AND u.createdAt <= :createdBefore")
+  List<User> findActiveClientsCreatedBefore(@Param("createdBefore") Instant createdBefore);
 }
