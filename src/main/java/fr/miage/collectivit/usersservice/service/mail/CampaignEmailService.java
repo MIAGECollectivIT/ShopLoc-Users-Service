@@ -107,7 +107,10 @@ public class CampaignEmailService {
   public String renderHtmlForRecipient(
       PromotionalCampaign campaign, User recipient, UserLoyaltyContext preloadedContext) {
     String unsubscribeUrl = buildUnsubscribeUrl(recipient);
-    String rawHtml = campaign.getHtmlContent() != null ? campaign.getHtmlContent() : "";
+    String rawHtml =
+        campaign.getHtmlContent() != null
+            ? CampaignHtmlSanitizer.sanitize(campaign.getHtmlContent())
+            : "";
     boolean hasExplicitUnsubscribePlaceholder = rawHtml.contains("{{unsubscribeUrl}}");
 
     String rendered = applyPlaceholders(rawHtml, recipient, unsubscribeUrl, preloadedContext);
@@ -149,7 +152,10 @@ public class CampaignEmailService {
 
   public String renderInAppHtmlForRecipient(
       PromotionalCampaign campaign, User recipient, UserLoyaltyContext preloadedContext) {
-    String rawHtml = campaign.getHtmlContent() != null ? campaign.getHtmlContent() : "";
+    String rawHtml =
+        campaign.getHtmlContent() != null
+            ? CampaignHtmlSanitizer.sanitize(campaign.getHtmlContent())
+            : "";
     return applyPlaceholders(rawHtml, recipient, buildUnsubscribeUrl(recipient), preloadedContext);
   }
 
@@ -158,7 +164,10 @@ public class CampaignEmailService {
     if (segmentsClient == null || recipients == null || recipients.isEmpty()) {
       return Map.of();
     }
-    String rawHtml = campaign.getHtmlContent() != null ? campaign.getHtmlContent() : "";
+    String rawHtml =
+        campaign.getHtmlContent() != null
+            ? CampaignHtmlSanitizer.sanitize(campaign.getHtmlContent())
+            : "";
     if (!containsLoyaltyPlaceholders(rawHtml)) {
       return Map.of();
     }
