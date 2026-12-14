@@ -7,7 +7,6 @@ import fr.miage.collectivit.usersservice.service.client.CampaignSegmentsClient;
 import fr.miage.collectivit.usersservice.service.client.UserLoyaltyContext;
 import jakarta.mail.MessagingException;
 import jakarta.mail.internet.MimeMessage;
-import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -67,14 +66,12 @@ public class CampaignEmailService {
     if (recipient == null || recipient.getEmail() == null || recipient.getEmail().isBlank()) {
       return;
     }
-    JavaMailSender mailSender = mailSenderProvider.getIfAvailable();
+    JavaMailSender mailSender =
+        MailDispatchSupport.resolveMailSenderOrWarn(
+            mailSenderProvider,
+            log,
+            "campaign email '" + campaign.getTitle() + "' for user " + recipient.getPublicId());
     if (mailSender == null) {
-      if (log.isWarnEnabled()) {
-        log.warn(
-            "JavaMailSender is not configured. Skipping campaign email '{}' for user {}",
-            campaign.getTitle(),
-            recipient.getPublicId());
-      }
       return;
     }
 
@@ -84,10 +81,11 @@ public class CampaignEmailService {
     try {
       MimeMessage mimeMessage = mailSender.createMimeMessage();
       MimeMessageHelper helper =
-          new MimeMessageHelper(mimeMessage, true, StandardCharsets.UTF_8.name());
-      helper.setFrom(fromEmail);
-      helper.setTo(recipient.getEmail().trim());
-      helper.setSubject(sanitizeHeaderValue(campaign.getSubject()));
+          MailDispatchSupport.createUtf8MultipartHelper(
+              mimeMessage,
+              fromEmail,
+              recipient.getEmail().trim(),
+              sanitizeHeaderValue(campaign.getSubject()));
       helper.setText(stripHtml(htmlBody), htmlBody);
 
       mimeMessage.addHeader("List-Unsubscribe", "<" + unsubscribeUrl + ">");

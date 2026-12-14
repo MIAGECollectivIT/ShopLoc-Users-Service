@@ -49,6 +49,7 @@ class UserProfileControllerTest {
   @Mock private UserProfileService userProfileService;
 
   @InjectMocks private UserProfileController userProfileController;
+  @InjectMocks private UserVehicleController userVehicleController;
 
   private MockMvc mockMvc;
   private ObjectMapper objectMapper;
@@ -57,7 +58,7 @@ class UserProfileControllerTest {
   @BeforeEach
   void setUp() {
     mockMvc =
-        MockMvcBuilders.standaloneSetup(userProfileController)
+        MockMvcBuilders.standaloneSetup(userProfileController, userVehicleController)
             .setControllerAdvice(new GlobalExceptionHandler())
             .build();
     objectMapper = new ObjectMapper().findAndRegisterModules();
