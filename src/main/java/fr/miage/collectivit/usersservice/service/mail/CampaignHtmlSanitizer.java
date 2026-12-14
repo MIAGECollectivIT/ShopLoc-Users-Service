@@ -1,35 +1,29 @@
 package fr.miage.collectivit.usersservice.service.mail;
 
-import java.util.regex.Pattern;
+import org.jsoup.Jsoup;
+import org.jsoup.nodes.Document;
+import org.jsoup.safety.Safelist;
 
 /**
- * Server-side HTML sanitizer for promotional campaigns. Strips dangerous tags, inline event
- * handlers, and unsafe URL schemes before persistence or email/in-app rendering.
+ * Server-side HTML sanitizer for promotional campaigns using a DOM-based allowlist (Jsoup). Strips
+ * dangerous tags, inline event handlers, and unsafe URL schemes before persistence or email/in-app
+ * rendering.
  */
 public final class CampaignHtmlSanitizer {
 
-  private static final Pattern BLOCK_TAGS_PATTERN =
-      Pattern.compile(
-          "<(script|style|iframe|object|embed|svg|math|form|noscript|template)\\b[^>]*>[\\s\\S]*?</\\1\\s*>",
-          Pattern.CASE_INSENSITIVE);
+  private static final String UNSUBSCRIBE_PLACEHOLDER = "{{unsubscribeUrl}}";
+  private static final String UNSUBSCRIBE_SENTINEL =
+      "https://unsubscribe.shoploc.invalid/placeholder";
 
-  private static final Pattern VOID_OR_UNCLOSED_DANGEROUS_TAGS_PATTERN =
-      Pattern.compile(
-          "</?(script|style|iframe|object|embed|svg|math|form|input|button|textarea|select|link|meta|base|noscript|template)\\b[^>]*>",
-          Pattern.CASE_INSENSITIVE);
+  private static final Safelist CAMPAIGN_SAFELIST =
+      Safelist.relaxed()
+          .addTags("hr")
+          .addAttributes("a", "target")
+          .addProtocols("a", "href", "http", "https", "mailto")
+          .addProtocols("img", "src", "http", "https");
 
-  private static final Pattern EVENT_HANDLER_ATTR_PATTERN =
-      Pattern.compile(
-          "\\s+on\\w+\\s*=\\s*(?:\"[^\"]*\"|'[^']*'|[^\\s>]+)", Pattern.CASE_INSENSITIVE);
-
-  private static final Pattern SRCDOC_ATTR_PATTERN =
-      Pattern.compile(
-          "\\s+srcdoc\\s*=\\s*(?:\"[^\"]*\"|'[^']*'|[^\\s>]+)", Pattern.CASE_INSENSITIVE);
-
-  private static final Pattern DANGEROUS_URL_ATTR_PATTERN =
-      Pattern.compile(
-          "\\s+(?:href|src|action|formaction|xlink:href|srcset|poster)\\s*=\\s*(?:\"\\s*(?:javascript|vbscript|data):[^\"]*\"|'\\s*(?:javascript|vbscript|data):[^']*'|\\s*(?:javascript|vbscript|data):[^\\s>]+)",
-          Pattern.CASE_INSENSITIVE);
+  private static final Document.OutputSettings OUTPUT_SETTINGS =
+      new Document.OutputSettings().prettyPrint(false);
 
   private CampaignHtmlSanitizer() {}
 
@@ -37,11 +31,8 @@ public final class CampaignHtmlSanitizer {
     if (rawHtml == null || rawHtml.isBlank()) {
       return "";
     }
-    String sanitized = BLOCK_TAGS_PATTERN.matcher(rawHtml).replaceAll("");
-    sanitized = VOID_OR_UNCLOSED_DANGEROUS_TAGS_PATTERN.matcher(sanitized).replaceAll("");
-    sanitized = EVENT_HANDLER_ATTR_PATTERN.matcher(sanitized).replaceAll("");
-    sanitized = SRCDOC_ATTR_PATTERN.matcher(sanitized).replaceAll("");
-    sanitized = DANGEROUS_URL_ATTR_PATTERN.matcher(sanitized).replaceAll("");
-    return sanitized.trim();
+    String prepared = rawHtml.replace(UNSUBSCRIBE_PLACEHOLDER, UNSUBSCRIBE_SENTINEL);
+    String cleaned = Jsoup.clean(prepared, "", CAMPAIGN_SAFELIST, OUTPUT_SETTINGS);
+    return cleaned.replace(UNSUBSCRIBE_SENTINEL, UNSUBSCRIBE_PLACEHOLDER).trim();
   }
 }

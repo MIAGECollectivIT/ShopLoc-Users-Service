@@ -58,6 +58,10 @@ public class JwtAuthInterceptor implements HandlerInterceptor {
     String path = request.getRequestURI();
     String method = request.getMethod().toUpperCase(Locale.ROOT);
 
+    if (containsPathBypassSequence(path)) {
+      throw new UnauthorizedException("Invalid request path.");
+    }
+
     if (isWhitelisted(path, method)) {
       return true;
     }
@@ -103,6 +107,10 @@ public class JwtAuthInterceptor implements HandlerInterceptor {
     request.setAttribute(ATTR_USER_EMAIL, claims.get("email", String.class));
     request.setAttribute(ATTR_USER_ROLE, claims.get("role", String.class));
     request.setAttribute(ATTR_CLAIMS, claims);
+  }
+
+  private boolean containsPathBypassSequence(String path) {
+    return path == null || path.contains("..") || path.contains(";");
   }
 
   private boolean isWhitelisted(String path, String method) {

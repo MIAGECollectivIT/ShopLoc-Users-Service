@@ -7,6 +7,7 @@ import fr.miage.collectivit.usersservice.entity.Admin;
 import fr.miage.collectivit.usersservice.entity.Client;
 import fr.miage.collectivit.usersservice.exception.UnauthorizedException;
 import io.jsonwebtoken.Claims;
+import io.jsonwebtoken.Jwts;
 import java.security.KeyPair;
 import java.security.KeyPairGenerator;
 import java.time.LocalDate;
@@ -88,5 +89,24 @@ class JwtTokenServiceTest {
   void shouldRejectMalformedToken() {
     assertThatThrownBy(() -> jwtTokenService.validateAndExtractClaims("not.a.valid.jwt.token"))
         .isInstanceOf(UnauthorizedException.class);
+  }
+
+  @Test
+  @DisplayName("Rejects token with unexpected issuer")
+  void shouldRejectTokenWithInvalidIssuer() throws Exception {
+    java.security.PrivateKey privateKey =
+        (java.security.PrivateKey) ReflectionTestUtils.getField(jwtTokenService, "rsaPrivateKey");
+    String wrongIssuerToken =
+        Jwts.builder()
+            .subject(UUID.randomUUID().toString())
+            .issuer("rogue-issuer")
+            .claim("userId", UUID.randomUUID().toString())
+            .claim("role", "ADMIN")
+            .signWith(privateKey, Jwts.SIG.RS256)
+            .compact();
+
+    assertThatThrownBy(() -> jwtTokenService.validateAndExtractClaims(wrongIssuerToken))
+        .isInstanceOf(UnauthorizedException.class)
+        .hasMessage("Invalid or expired authentication token.");
   }
 }
