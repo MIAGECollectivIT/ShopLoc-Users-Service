@@ -12,6 +12,7 @@ import fr.miage.collectivit.usersservice.dto.VehicleResponse;
 import fr.miage.collectivit.usersservice.exception.ForbiddenException;
 import fr.miage.collectivit.usersservice.exception.UnauthorizedException;
 import fr.miage.collectivit.usersservice.security.JwtAuthInterceptor;
+import fr.miage.collectivit.usersservice.service.MarketingUnsubscribeTokenService;
 import fr.miage.collectivit.usersservice.service.StockAlertUnsubscribeTokenService;
 import fr.miage.collectivit.usersservice.service.UserProfileService;
 import io.swagger.v3.oas.annotations.Operation;
@@ -75,17 +76,26 @@ public class UserProfileController {
 
   private final UserProfileService userProfileService;
   private final StockAlertUnsubscribeTokenService unsubscribeTokenService;
+  private final MarketingUnsubscribeTokenService marketingUnsubscribeTokenService;
 
   public UserProfileController(UserProfileService userProfileService) {
-    this(userProfileService, null);
+    this(userProfileService, null, null);
+  }
+
+  public UserProfileController(
+      UserProfileService userProfileService,
+      StockAlertUnsubscribeTokenService unsubscribeTokenService) {
+    this(userProfileService, unsubscribeTokenService, null);
   }
 
   @Autowired
   public UserProfileController(
       UserProfileService userProfileService,
-      StockAlertUnsubscribeTokenService unsubscribeTokenService) {
+      StockAlertUnsubscribeTokenService unsubscribeTokenService,
+      MarketingUnsubscribeTokenService marketingUnsubscribeTokenService) {
     this.userProfileService = userProfileService;
     this.unsubscribeTokenService = unsubscribeTokenService;
+    this.marketingUnsubscribeTokenService = marketingUnsubscribeTokenService;
   }
 
   @GetMapping("/me")
@@ -798,5 +808,36 @@ public class UserProfileController {
             "unsubscribed",
             "message",
             "Vous ne recevrez plus d'emails d'alerte de stock pour votre compte commerçant."));
+  }
+
+  @PostMapping(
+      value = "/{userId}/marketing-emails/unsubscribe",
+      produces = MediaType.APPLICATION_JSON_VALUE)
+  @Operation(
+      summary = "Unsubscribe user from promotional/newsletter emails via signed Bearer token")
+  public ResponseEntity<Map<String, String>> unsubscribeMarketingEmails(
+      @PathVariable UUID userId,
+      @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authHeader) {
+    String token =
+        authHeader != null && authHeader.startsWith("Bearer ")
+            ? authHeader.substring("Bearer ".length()).trim()
+            : "";
+    if (marketingUnsubscribeTokenService == null
+        || !marketingUnsubscribeTokenService.isValidToken(userId, token)) {
+      return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+          .body(
+              Map.of(
+                  "status",
+                  "invalid",
+                  "message",
+                  "Ce lien de désabonnement est invalide ou a expiré."));
+    }
+    userProfileService.unsubscribeMarketingEmails(userId);
+    return ResponseEntity.ok(
+        Map.of(
+            "status",
+            "unsubscribed",
+            "message",
+            "Vous ne recevrez plus d'e-mails promotionnels, d'enquêtes ou de newsletters ShopLoc."));
   }
 }

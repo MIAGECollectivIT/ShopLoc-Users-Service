@@ -130,6 +130,10 @@ public class JwtAuthInterceptor implements HandlerInterceptor {
         METHOD_POST.equals(method)
             && normalizedPath.startsWith("/v1/users/")
             && normalizedPath.endsWith("/stock-alerts/unsubscribe");
-    return isTokenRevocationCheck || isStockAlertUnsubscribe;
+    boolean isMarketingUnsubscribe =
+        METHOD_POST.equals(method)
+            && normalizedPath.startsWith("/v1/users/")
+            && normalizedPath.endsWith("/marketing-emails/unsubscribe");
+    return isTokenRevocationCheck || isStockAlertUnsubscribe || isMarketingUnsubscribe;
   }
 }

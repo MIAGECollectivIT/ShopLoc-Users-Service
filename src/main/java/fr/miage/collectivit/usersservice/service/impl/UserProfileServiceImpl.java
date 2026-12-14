@@ -274,7 +274,10 @@ public class UserProfileServiceImpl implements UserProfileService {
   @Transactional(readOnly = true)
   public NotificationPreferencesResponse getNotificationPreferences(String userIdHeader) {
     User user = UserIdentityResolver.resolveUser(userRepository, userIdHeader);
-    return new NotificationPreferencesResponse(user.isStockAlertsEnabled());
+    return new NotificationPreferencesResponse(
+        user.isStockAlertsEnabled(),
+        user.isMarketingEmailsEnabled(),
+        user.isInAppPromotionsEnabled());
   }
 
   @Override
@@ -283,11 +286,26 @@ public class UserProfileServiceImpl implements UserProfileService {
   public NotificationPreferencesResponse updateNotificationPreferences(
       String userIdHeader, NotificationPreferencesUpdateRequest request) {
     User user = UserIdentityResolver.resolveUser(userRepository, userIdHeader);
+    boolean changed = false;
     if (request != null && request.stockAlertsEnabled() != null) {
       user.setStockAlertsEnabled(request.stockAlertsEnabled());
+      changed = true;
+    }
+    if (request != null && request.marketingEmailsEnabled() != null) {
+      user.setMarketingEmailsEnabled(request.marketingEmailsEnabled());
+      changed = true;
+    }
+    if (request != null && request.inAppPromotionsEnabled() != null) {
+      user.setInAppPromotionsEnabled(request.inAppPromotionsEnabled());
+      changed = true;
+    }
+    if (changed) {
       userRepository.save(user);
     }
-    return new NotificationPreferencesResponse(user.isStockAlertsEnabled());
+    return new NotificationPreferencesResponse(
+        user.isStockAlertsEnabled(),
+        user.isMarketingEmailsEnabled(),
+        user.isInAppPromotionsEnabled());
   }
 
   @Override
@@ -297,6 +315,17 @@ public class UserProfileServiceImpl implements UserProfileService {
     User user = findUserByPublicId(userId);
     if (user.isStockAlertsEnabled()) {
       user.setStockAlertsEnabled(false);
+      userRepository.save(user);
+    }
+  }
+
+  @Override
+  @Transactional
+  @CacheEvict(value = CACHE_USER_PROFILES, key = CACHE_KEY_USER_ID)
+  public void unsubscribeMarketingEmails(UUID userId) {
+    User user = findUserByPublicId(userId);
+    if (user.isMarketingEmailsEnabled()) {
+      user.setMarketingEmailsEnabled(false);
       userRepository.save(user);
     }
   }

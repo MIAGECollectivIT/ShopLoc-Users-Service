@@ -44,7 +44,7 @@ spring:
           auth: ${MAIL_SMTP_AUTH:false}
           starttls:
             enable: ${MAIL_SMTP_STARTTLS:false}
-    from: ${MAIL_FROM:contact@shop-loc.fr}
+    from: ${MAIL_FROM:collectivitcontact@gmail.com}
 
 springdoc:
   api-docs:
