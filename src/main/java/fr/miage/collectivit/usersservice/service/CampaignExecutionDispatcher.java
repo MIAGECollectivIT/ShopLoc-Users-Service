@@ -10,6 +10,7 @@ import fr.miage.collectivit.usersservice.entity.UserCampaignNotification;
 import fr.miage.collectivit.usersservice.repository.CampaignExecutionRepository;
 import fr.miage.collectivit.usersservice.repository.PromotionalCampaignRepository;
 import fr.miage.collectivit.usersservice.repository.UserCampaignNotificationRepository;
+import fr.miage.collectivit.usersservice.service.client.UserLoyaltyContext;
 import fr.miage.collectivit.usersservice.service.mail.CampaignEmailService;
 import java.time.Instant;
 import java.time.ZoneOffset;
@@ -18,6 +19,8 @@ import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
+import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
@@ -87,10 +90,13 @@ public class CampaignExecutionDispatcher {
     int failures = 0;
     String lastError = null;
     List<UserCampaignNotification> inAppBatch = new ArrayList<>();
+    Map<UUID, UserLoyaltyContext> loyaltyContexts =
+        campaignEmailService.preloadLoyaltyContextsIfNeeded(campaign, recipients);
 
     for (User recipient : recipients) {
+      UserLoyaltyContext ctx = loyaltyContexts.get(recipient.getPublicId());
       if (sendEmail && recipient.isMarketingEmailsEnabled()) {
-        String err = trySendEmail(campaign, recipient);
+        String err = trySendEmail(campaign, recipient, ctx);
         if (err == null) {
           emailsSent++;
         } else {
@@ -99,7 +105,7 @@ public class CampaignExecutionDispatcher {
         }
       }
       if (sendInApp && recipient.isInAppPromotionsEnabled()) {
-        inAppBatch.add(buildInAppNotification(campaign, recipient));
+        inAppBatch.add(buildInAppNotification(campaign, recipient, ctx));
       }
     }
 
@@ -110,9 +116,14 @@ public class CampaignExecutionDispatcher {
   }
 
   @SuppressWarnings("PMD.AvoidCatchingGenericException")
-  private String trySendEmail(PromotionalCampaign campaign, User recipient) {
+  private String trySendEmail(
+      PromotionalCampaign campaign, User recipient, UserLoyaltyContext preloadedContext) {
     try {
-      campaignEmailService.sendCampaignEmail(recipient, campaign);
+      if (preloadedContext != null) {
+        campaignEmailService.sendCampaignEmail(recipient, campaign, preloadedContext);
+      } else {
+        campaignEmailService.sendCampaignEmail(recipient, campaign);
+      }
       return null;
     } catch (RuntimeException ex) {
       if (log.isWarnEnabled()) {
@@ -127,8 +138,12 @@ public class CampaignExecutionDispatcher {
   }
 
   private UserCampaignNotification buildInAppNotification(
-      PromotionalCampaign campaign, User recipient) {
-    String personalizedHtml = campaignEmailService.renderInAppHtmlForRecipient(campaign, recipient);
+      PromotionalCampaign campaign, User recipient, UserLoyaltyContext preloadedContext) {
+    String personalizedHtml =
+        preloadedContext != null
+            ? campaignEmailService.renderInAppHtmlForRecipient(
+                campaign, recipient, preloadedContext)
+            : campaignEmailService.renderInAppHtmlForRecipient(campaign, recipient);
     return UserCampaignNotification.builder()
         .userPublicId(recipient.getPublicId())
         .campaignPublicId(campaign.getPublicId())

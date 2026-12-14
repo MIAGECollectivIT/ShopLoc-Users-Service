@@ -4,7 +4,10 @@ import fr.miage.collectivit.usersservice.security.JwtTokenService;
 import java.net.http.HttpClient;
 import java.time.Duration;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
@@ -88,6 +91,46 @@ public class CampaignSegmentsHttpClient implements CampaignSegmentsClient {
         log.debug("Failed to fetch loyalty context for user {}: {}", userPublicId, ex.getMessage());
       }
       return UserLoyaltyContext.empty();
+    }
+  }
+
+  @Override
+  public Map<UUID, UserLoyaltyContext> getUsersLoyaltyContext(List<UUID> userPublicIds) {
+    if (userPublicIds == null || userPublicIds.isEmpty()) {
+      return Collections.emptyMap();
+    }
+    try {
+      String token = jwtTokenService.generateServiceToken();
+      List<String> idStrings =
+          userPublicIds.stream().filter(Objects::nonNull).map(UUID::toString).distinct().toList();
+      Map<String, UserLoyaltyContext> raw =
+          loyaltyRestClient
+              .post()
+              .uri("/v1/loyalty/internal/segments/users-context")
+              .header(HttpHeaders.AUTHORIZATION, BEARER_PREFIX + token)
+              .body(idStrings)
+              .retrieve()
+              .body(new ParameterizedTypeReference<Map<String, UserLoyaltyContext>>() {});
+      if (raw == null || raw.isEmpty()) {
+        return Collections.emptyMap();
+      }
+      Map<UUID, UserLoyaltyContext> mapped = new HashMap<>();
+      raw.forEach(
+          (key, value) -> {
+            if (value != null) {
+              try {
+                mapped.put(UUID.fromString(key), value);
+              } catch (IllegalArgumentException ignored) {
+                // Skip non-UUID keys
+              }
+            }
+          });
+      return mapped;
+    } catch (RestClientException ex) {
+      if (log.isWarnEnabled()) {
+        log.warn("Failed to batch fetch loyalty context: {}", ex.getMessage());
+      }
+      return Collections.emptyMap();
     }
   }
 

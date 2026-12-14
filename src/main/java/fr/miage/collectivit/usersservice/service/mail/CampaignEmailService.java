@@ -8,7 +8,10 @@ import fr.miage.collectivit.usersservice.service.client.UserLoyaltyContext;
 import jakarta.mail.MessagingException;
 import jakarta.mail.internet.MimeMessage;
 import java.nio.charset.StandardCharsets;
+import java.util.List;
 import java.util.Locale;
+import java.util.Map;
+import java.util.UUID;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -24,6 +27,7 @@ import org.springframework.web.util.HtmlUtils;
  */
 @Slf4j
 @Service
+@SuppressWarnings("PMD.TooManyMethods")
 public class CampaignEmailService {
 
   private final ObjectProvider<JavaMailSender> mailSenderProvider;
@@ -55,6 +59,11 @@ public class CampaignEmailService {
   }
 
   public void sendCampaignEmail(User recipient, PromotionalCampaign campaign) {
+    sendCampaignEmail(recipient, campaign, null);
+  }
+
+  public void sendCampaignEmail(
+      User recipient, PromotionalCampaign campaign, UserLoyaltyContext preloadedContext) {
     if (recipient == null || recipient.getEmail() == null || recipient.getEmail().isBlank()) {
       return;
     }
@@ -70,7 +79,7 @@ public class CampaignEmailService {
     }
 
     String unsubscribeUrl = buildUnsubscribeUrl(recipient);
-    String htmlBody = renderHtmlForRecipient(campaign, recipient);
+    String htmlBody = renderHtmlForRecipient(campaign, recipient, preloadedContext);
 
     try {
       MimeMessage mimeMessage = mailSender.createMimeMessage();
@@ -92,11 +101,16 @@ public class CampaignEmailService {
   }
 
   public String renderHtmlForRecipient(PromotionalCampaign campaign, User recipient) {
+    return renderHtmlForRecipient(campaign, recipient, null);
+  }
+
+  public String renderHtmlForRecipient(
+      PromotionalCampaign campaign, User recipient, UserLoyaltyContext preloadedContext) {
     String unsubscribeUrl = buildUnsubscribeUrl(recipient);
     String rawHtml = campaign.getHtmlContent() != null ? campaign.getHtmlContent() : "";
     boolean hasExplicitUnsubscribePlaceholder = rawHtml.contains("{{unsubscribeUrl}}");
 
-    String rendered = applyPlaceholders(rawHtml, recipient, unsubscribeUrl);
+    String rendered = applyPlaceholders(rawHtml, recipient, unsubscribeUrl, preloadedContext);
 
     if (!hasExplicitUnsubscribePlaceholder) {
       String legalUrl = frontendBaseUrl + "/mentions-legales";
@@ -130,11 +144,37 @@ public class CampaignEmailService {
   }
 
   public String renderInAppHtmlForRecipient(PromotionalCampaign campaign, User recipient) {
-    String rawHtml = campaign.getHtmlContent() != null ? campaign.getHtmlContent() : "";
-    return applyPlaceholders(rawHtml, recipient, buildUnsubscribeUrl(recipient));
+    return renderInAppHtmlForRecipient(campaign, recipient, null);
   }
 
-  private String applyPlaceholders(String rawHtml, User recipient, String unsubscribeUrl) {
+  public String renderInAppHtmlForRecipient(
+      PromotionalCampaign campaign, User recipient, UserLoyaltyContext preloadedContext) {
+    String rawHtml = campaign.getHtmlContent() != null ? campaign.getHtmlContent() : "";
+    return applyPlaceholders(rawHtml, recipient, buildUnsubscribeUrl(recipient), preloadedContext);
+  }
+
+  public Map<UUID, UserLoyaltyContext> preloadLoyaltyContextsIfNeeded(
+      PromotionalCampaign campaign, List<User> recipients) {
+    if (segmentsClient == null || recipients == null || recipients.isEmpty()) {
+      return Map.of();
+    }
+    String rawHtml = campaign.getHtmlContent() != null ? campaign.getHtmlContent() : "";
+    if (!containsLoyaltyPlaceholders(rawHtml)) {
+      return Map.of();
+    }
+    List<UUID> ids = recipients.stream().map(User::getPublicId).toList();
+    return segmentsClient.getUsersLoyaltyContext(ids);
+  }
+
+  private static boolean containsLoyaltyPlaceholders(String html) {
+    return html.contains("{{vfpDaysRemaining}}")
+        || html.contains("{{vfpRemainingPurchases}}")
+        || html.contains("{{vfpMaintainPurchases}}")
+        || html.contains("{{pointsBalance}}");
+  }
+
+  private String applyPlaceholders(
+      String rawHtml, User recipient, String unsubscribeUrl, UserLoyaltyContext preloadedContext) {
     String firstName =
         recipient.getFirstName() != null ? HtmlUtils.htmlEscape(recipient.getFirstName()) : "";
     String lastName =
@@ -154,17 +194,13 @@ public class CampaignEmailService {
             .replace("{{pickupLocation}}", pickupLocation)
             .replace("{{unsubscribeUrl}}", unsubscribeUrl);
 
-    boolean needsLoyaltyContext =
-        rendered.contains("{{vfpDaysRemaining}}")
-            || rendered.contains("{{vfpRemainingPurchases}}")
-            || rendered.contains("{{vfpMaintainPurchases}}")
-            || rendered.contains("{{pointsBalance}}");
-
-    if (needsLoyaltyContext) {
+    if (containsLoyaltyPlaceholders(rendered)) {
       UserLoyaltyContext ctx =
-          segmentsClient != null
-              ? segmentsClient.getUserLoyaltyContext(recipient.getPublicId())
-              : UserLoyaltyContext.empty();
+          preloadedContext != null
+              ? preloadedContext
+              : (segmentsClient != null
+                  ? segmentsClient.getUserLoyaltyContext(recipient.getPublicId())
+                  : UserLoyaltyContext.empty());
       rendered =
           rendered
               .replace("{{vfpDaysRemaining}}", String.valueOf(ctx.vfpDaysRemaining()))
