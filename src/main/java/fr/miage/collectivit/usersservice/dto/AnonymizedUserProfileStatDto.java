@@ -6,4 +6,3 @@ package fr.miage.collectivit.usersservice.dto;
  */
 public record AnonymizedUserProfileStatDto(
     String userHash, String ageBracket, String status, String userCategory) {}
-
