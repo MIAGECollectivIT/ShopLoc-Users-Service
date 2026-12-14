@@ -87,7 +87,7 @@ public class CampaignEmailService {
           new MimeMessageHelper(mimeMessage, true, StandardCharsets.UTF_8.name());
       helper.setFrom(fromEmail);
       helper.setTo(recipient.getEmail().trim());
-      helper.setSubject(campaign.getSubject());
+      helper.setSubject(sanitizeHeaderValue(campaign.getSubject()));
       helper.setText(stripHtml(htmlBody), htmlBody);
 
       mimeMessage.addHeader("List-Unsubscribe", "<" + unsubscribeUrl + ">");
@@ -215,6 +215,10 @@ public class CampaignEmailService {
   private String buildUnsubscribeUrl(User recipient) {
     String token = unsubscribeTokenService.generateToken(recipient.getPublicId());
     return frontendBaseUrl + "/marketing/unsubscribe/" + recipient.getPublicId() + "#" + token;
+  }
+
+  private static String sanitizeHeaderValue(String value) {
+    return value == null ? "" : value.replaceAll("[\\r\\n]+", " ").trim();
   }
 
   private static String stripHtml(String html) {
