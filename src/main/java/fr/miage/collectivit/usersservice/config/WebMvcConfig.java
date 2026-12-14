@@ -2,6 +2,7 @@ package fr.miage.collectivit.usersservice.config;
 
 import fr.miage.collectivit.usersservice.security.JwtAuthInterceptor;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.web.servlet.config.annotation.CorsRegistry;
 import org.springframework.web.servlet.config.annotation.InterceptorRegistry;
@@ -12,6 +13,10 @@ import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 public class WebMvcConfig implements WebMvcConfigurer {
 
   private final JwtAuthInterceptor jwtAuthInterceptor;
+
+  @Value(
+      "${application.security.cors.allowed-origins:http://localhost:*,http://127.0.0.1:*,https://*.shop-loc.fr}")
+  private String[] allowedOriginPatterns;
 
   @Override
   public void addInterceptors(InterceptorRegistry registry) {
@@ -32,7 +37,7 @@ public class WebMvcConfig implements WebMvcConfigurer {
   public void addCorsMappings(CorsRegistry registry) {
     registry
         .addMapping("/**")
-        .allowedOriginPatterns("http://localhost:*", "http://127.0.0.1:*", "https://*.shop-loc.fr")
+        .allowedOriginPatterns(allowedOriginPatterns)
         .allowedMethods("GET", "POST", "PUT", "DELETE", "PATCH", "OPTIONS")
         .allowedHeaders("*")
         .allowCredentials(true);

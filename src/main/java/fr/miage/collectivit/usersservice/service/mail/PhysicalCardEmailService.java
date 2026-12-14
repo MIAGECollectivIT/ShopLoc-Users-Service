@@ -4,7 +4,6 @@ import fr.miage.collectivit.usersservice.util.DataMaskingUtils;
 import fr.miage.collectivit.usersservice.util.QrCodeService;
 import jakarta.mail.MessagingException;
 import jakarta.mail.internet.MimeMessage;
-import java.nio.charset.StandardCharsets;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
@@ -61,11 +60,10 @@ public class PhysicalCardEmailService {
       String pickupLocation)
       throws MessagingException {
 
-    JavaMailSender mailSender = mailSenderProvider.getIfAvailable();
+    JavaMailSender mailSender =
+        MailDispatchSupport.resolveMailSenderOrWarn(
+            mailSenderProvider, log, "email dispatch for client code " + clientCode);
     if (mailSender == null) {
-      log.warn(
-          "JavaMailSender is not configured. Skipping email dispatch for client code {}",
-          clientCode);
       return;
     }
 
@@ -75,15 +73,13 @@ public class PhysicalCardEmailService {
             : defaultRecipientEmail;
 
     MimeMessage mimeMessage = mailSender.createMimeMessage();
-    MimeMessageHelper helper =
-        new MimeMessageHelper(mimeMessage, true, StandardCharsets.UTF_8.name());
-
-    helper.setFrom(fromEmail);
-    helper.setTo(effectiveRecipient);
-    helper.setSubject(
+    String subject =
         String.format(
             "[ShopLoc - Citoyen Numérique] Nouvelle demande de carte physique - %s %s (%s)",
-            firstName, lastName, clientCode));
+            firstName, lastName, clientCode);
+    MimeMessageHelper helper =
+        MailDispatchSupport.createUtf8MultipartHelper(
+            mimeMessage, fromEmail, effectiveRecipient, subject);
 
     byte[] qrCodeBytes = qrCodeService.generateQrCodePng(clientCode);
 

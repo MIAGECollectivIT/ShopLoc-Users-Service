@@ -4,7 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 
-import fr.miage.collectivit.usersservice.controller.UserProfileController;
+import fr.miage.collectivit.usersservice.controller.UserNotificationPreferencesController;
 import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -23,8 +23,8 @@ class MarketingUnsubscribeTokenServiceTest {
   void shouldValidateTokenAndUnsubscribeUserFromMarketingEmails() {
     MarketingUnsubscribeTokenService tokenService =
         new MarketingUnsubscribeTokenService("marketing-secret");
-    UserProfileController controller =
-        new UserProfileController(userProfileService, null, tokenService);
+    UserNotificationPreferencesController controller =
+        new UserNotificationPreferencesController(userProfileService, tokenService);
     UUID userId = UUID.randomUUID();
     String validToken = tokenService.generateToken(userId);
 
