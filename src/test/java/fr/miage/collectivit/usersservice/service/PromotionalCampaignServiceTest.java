@@ -201,4 +201,35 @@ class PromotionalCampaignServiceTest {
     assertThat(campaignService.resumeCampaign(id).status()).isEqualTo(CampaignStatus.SCHEDULED);
     assertThat(campaignService.cancelCampaign(id).status()).isEqualTo(CampaignStatus.CANCELLED);
   }
+
+  @Test
+  void shouldSanitizeMaliciousHtmlWhenCreatingCampaign() {
+    CreateCampaignRequest request =
+        new CreateCampaignRequest(
+            "Campagne XSS",
+            "Sujet",
+            "<p>Bonjour</p><script>alert(1)</script><img src=\"x\" onerror=\"alert(2)\">"
+                + "<a href=\"javascript:alert(3)\">Lien</a><iframe src=\"https://evil.test\"></iframe>",
+            CampaignCategory.PROMOTION,
+            CampaignChannel.BOTH,
+            CampaignSegmentType.ALL_CLIENTS,
+            null,
+            null,
+            null,
+            CampaignRecurrenceType.NONE,
+            null,
+            false);
+
+    when(campaignRepository.save(any(PromotionalCampaign.class)))
+        .thenAnswer(inv -> inv.getArgument(0));
+
+    PromotionalCampaignResponse response =
+        campaignService.createCampaign(request, "admin@shoploc.fr");
+
+    assertThat(response.htmlContent()).contains("<p>Bonjour</p>");
+    assertThat(response.htmlContent()).doesNotContain("<script");
+    assertThat(response.htmlContent()).doesNotContain("onerror");
+    assertThat(response.htmlContent()).doesNotContain("javascript:");
+    assertThat(response.htmlContent()).doesNotContain("<iframe");
+  }
 }

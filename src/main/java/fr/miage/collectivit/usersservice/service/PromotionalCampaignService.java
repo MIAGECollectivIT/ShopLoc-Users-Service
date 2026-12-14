@@ -13,6 +13,7 @@ import fr.miage.collectivit.usersservice.repository.CampaignExecutionRepository;
 import fr.miage.collectivit.usersservice.repository.PromotionalCampaignRepository;
 import fr.miage.collectivit.usersservice.repository.UserCampaignNotificationRepository;
 import fr.miage.collectivit.usersservice.service.mail.CampaignEmailService;
+import fr.miage.collectivit.usersservice.service.mail.CampaignHtmlSanitizer;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
@@ -113,7 +114,7 @@ public class PromotionalCampaignService {
             .publicId(UUID.randomUUID())
             .title(request.title().trim())
             .subject(request.subject().trim())
-            .htmlContent(request.htmlContent().trim())
+            .htmlContent(CampaignHtmlSanitizer.sanitize(request.htmlContent()))
             .category(request.category())
             .channel(request.channel())
             .segmentType(request.segmentType())
