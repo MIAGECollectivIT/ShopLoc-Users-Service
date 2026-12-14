@@ -58,6 +58,10 @@ public class JwtAuthInterceptor implements HandlerInterceptor {
     String path = request.getRequestURI();
     String method = request.getMethod().toUpperCase(Locale.ROOT);
 
+    if (containsPathBypassSequence(path)) {
+      throw new UnauthorizedException("Invalid request path.");
+    }
+
     if (isWhitelisted(path, method)) {
       return true;
     }
@@ -105,6 +109,10 @@ public class JwtAuthInterceptor implements HandlerInterceptor {
     request.setAttribute(ATTR_CLAIMS, claims);
   }
 
+  private boolean containsPathBypassSequence(String path) {
+    return path == null || path.contains("..") || path.contains(";");
+  }
+
   private boolean isWhitelisted(String path, String method) {
     String normalizedPath = path.startsWith("/api/") ? path.substring(4) : path;
     if (METHOD_POST.equals(method) && PUBLIC_POST_PATHS.contains(normalizedPath)) {
@@ -130,6 +138,10 @@ public class JwtAuthInterceptor implements HandlerInterceptor {
         METHOD_POST.equals(method)
             && normalizedPath.startsWith("/v1/users/")
             && normalizedPath.endsWith("/stock-alerts/unsubscribe");
-    return isTokenRevocationCheck || isStockAlertUnsubscribe;
+    boolean isMarketingUnsubscribe =
+        METHOD_POST.equals(method)
+            && normalizedPath.startsWith("/v1/users/")
+            && normalizedPath.endsWith("/marketing-emails/unsubscribe");
+    return isTokenRevocationCheck || isStockAlertUnsubscribe || isMarketingUnsubscribe;
   }
 }

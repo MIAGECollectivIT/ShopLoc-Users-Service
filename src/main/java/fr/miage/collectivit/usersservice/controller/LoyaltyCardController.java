@@ -2,9 +2,7 @@ package fr.miage.collectivit.usersservice.controller;
 
 import fr.miage.collectivit.usersservice.config.OpenApiConfig;
 import fr.miage.collectivit.usersservice.dto.CustomerIdentificationResponse;
-import fr.miage.collectivit.usersservice.entity.UserRole;
-import fr.miage.collectivit.usersservice.exception.ForbiddenException;
-import fr.miage.collectivit.usersservice.security.JwtAuthInterceptor;
+import fr.miage.collectivit.usersservice.security.RoleAccessChecker;
 import fr.miage.collectivit.usersservice.service.LoyaltyCardIdentificationService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -77,7 +75,7 @@ public class LoyaltyCardController {
           @PathVariable
           String cardNumber,
       HttpServletRequest request) {
-    checkMerchantOrAdminRole(request);
+    RoleAccessChecker.requireMerchantOrAdmin(request, FORBIDDEN_MESSAGE);
 
     if (cardNumber == null || !CLIENT_CODE_PATTERN.matcher(cardNumber.trim()).matches()) {
       throw new IllegalArgumentException(
@@ -86,16 +84,5 @@ public class LoyaltyCardController {
 
     return ResponseEntity.ok(
         loyaltyCardIdentificationService.identifyByCardNumber(cardNumber.trim()));
-  }
-
-  private void checkMerchantOrAdminRole(HttpServletRequest request) {
-    if (request == null) {
-      throw new ForbiddenException(FORBIDDEN_MESSAGE);
-    }
-    String role = (String) request.getAttribute(JwtAuthInterceptor.ATTR_USER_ROLE);
-    if (!UserRole.MERCHANT.name().equalsIgnoreCase(role)
-        && !UserRole.ADMIN.name().equalsIgnoreCase(role)) {
-      throw new ForbiddenException(FORBIDDEN_MESSAGE);
-    }
   }
 }

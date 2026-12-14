@@ -26,6 +26,7 @@ import org.springframework.stereotype.Service;
 
 @Slf4j
 @Service
+@SuppressWarnings({"PMD.TooManyMethods", "PMD.GodClass"})
 public class JwtTokenService {
 
   private static final int MIN_RSA_KEY_BYTES = 500;
@@ -126,14 +127,29 @@ public class JwtTokenService {
     return builder.signWith(rsaPrivateKey, Jwts.SIG.RS256).compact();
   }
 
+  /** Generates a short-lived internal ADMIN/service JWT for scheduled & inter-service calls. */
+  public String generateServiceToken() {
+    long nowMillis = System.currentTimeMillis();
+    Date now = new Date(nowMillis);
+    Date exp = new Date(nowMillis + 300_000L);
+    return Jwts.builder()
+        .header()
+        .keyId(keyId)
+        .and()
+        .id(UUID.randomUUID().toString())
+        .subject("users-service")
+        .issuer(issuer)
+        .issuedAt(now)
+        .expiration(exp)
+        .claim("userId", "users-service")
+        .claim("email", "users-service@shoploc.internal")
+        .claim("role", "ADMIN")
+        .signWith(rsaPrivateKey, Jwts.SIG.RS256)
+        .compact();
+  }
+
   public Claims validateAndExtractClaims(String token) {
-    Claims claims;
-    try {
-      claims = Jwts.parser().verifyWith(rsaPublicKey).build().parseSignedClaims(token).getPayload();
-    } catch (JwtException | IllegalArgumentException ex) {
-      throw new UnauthorizedException(
-          "Invalid or expired authentication token: " + ex.getMessage(), ex);
-    }
+    Claims claims = parseSignedClaims(token);
 
     if (tokenRevocationService != null
         && claims.getId() != null
@@ -144,6 +160,21 @@ public class JwtTokenService {
     verifyUserNotRevoked(claims);
 
     return claims;
+  }
+
+  private Claims parseSignedClaims(String token) {
+    try {
+      var parserBuilder = Jwts.parser().verifyWith(rsaPublicKey);
+      if (issuer != null && !issuer.isBlank()) {
+        parserBuilder.requireIssuer(issuer);
+      }
+      return parserBuilder.build().parseSignedClaims(token).getPayload();
+    } catch (JwtException | IllegalArgumentException ex) {
+      if (log.isDebugEnabled()) {
+        log.debug("JWT validation failed: {}", ex.getMessage());
+      }
+      throw new UnauthorizedException("Invalid or expired authentication token.", ex);
+    }
   }
 
   private void verifyUserNotRevoked(Claims claims) {

@@ -51,12 +51,19 @@ public final class UserSpecifications {
   private static void addQueryPredicate(
       List<Predicate> predicates, CriteriaBuilder cb, Root<User> root, String query) {
     if (query != null && !query.isBlank()) {
-      String pattern = "%" + query.trim().toLowerCase(ROOT) + "%";
+      String escaped =
+          query
+              .trim()
+              .toLowerCase(ROOT)
+              .replace("\\", "\\\\")
+              .replace("%", "\\%")
+              .replace("_", "\\_");
+      String pattern = "%" + escaped + "%";
       predicates.add(
           cb.or(
-              cb.like(cb.lower(root.get("firstName")), pattern),
-              cb.like(cb.lower(root.get("lastName")), pattern),
-              cb.like(cb.lower(root.get("email")), pattern)));
+              cb.like(cb.lower(root.get("firstName")), pattern, '\\'),
+              cb.like(cb.lower(root.get("lastName")), pattern, '\\'),
+              cb.like(cb.lower(root.get("email")), pattern, '\\')));
     }
   }
 
